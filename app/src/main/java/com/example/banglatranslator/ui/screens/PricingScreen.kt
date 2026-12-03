@@ -150,19 +150,20 @@ fun PricingScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     val isBangladesh = selectedRegion == CurrencyRegion.BANGLADESH
                     Surface(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { selectedRegion = CurrencyRegion.BANGLADESH },
                         shape = RoundedCornerShape(10.dp),
                         color = if (isBangladesh) TealPrimary else Color.Transparent
                     ) {
                         Row(
-                            modifier = Modifier.padding(vertical = 10.dp),
+                            modifier = Modifier.padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -179,13 +180,14 @@ fun PricingScreen(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { selectedRegion = CurrencyRegion.INTERNATIONAL },
                         shape = RoundedCornerShape(10.dp),
                         color = if (isInternational) TealPrimary else Color.Transparent
                     ) {
                         Row(
-                            modifier = Modifier.padding(vertical = 10.dp),
+                            modifier = Modifier.padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -393,7 +395,9 @@ fun PricingScreen(
                                 onClick = {
                                     Toast.makeText(context, "${tier.name} is your active plan.", Toast.LENGTH_SHORT).show()
                                 },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text("Current Active Plan")
@@ -404,7 +408,9 @@ fun PricingScreen(
                                     selectedPlanDialog = tier
                                     onPlanSelected(tier)
                                 },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (tier.isPopular) TealPrimary else MaterialTheme.colorScheme.surfaceVariant,

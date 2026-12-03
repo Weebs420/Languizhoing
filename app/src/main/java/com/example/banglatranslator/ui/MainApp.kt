@@ -97,7 +97,8 @@ fun MainApp() {
             AppTab.TRANSLATE -> TranslatorScreen(
                 modifier = screenModifier,
                 prefill = translatorPrefill,
-                onPrefillConsumed = { translatorPrefill = null }
+                onPrefillConsumed = { translatorPrefill = null },
+                onNavigateToTab = { tab -> currentTab = tab }
             )
             AppTab.PHRASEBOOK -> PhrasebookScreen(
                 modifier = screenModifier,

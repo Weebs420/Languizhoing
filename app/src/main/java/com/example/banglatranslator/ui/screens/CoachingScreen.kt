@@ -176,19 +176,20 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     val isBd = selectedRegion == CurrencyRegion.BANGLADESH
                     Surface(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { selectedRegion = CurrencyRegion.BANGLADESH },
                         shape = RoundedCornerShape(10.dp),
                         color = if (isBd) TealPrimary else Color.Transparent
                     ) {
                         Row(
-                            modifier = Modifier.padding(vertical = 10.dp),
+                            modifier = Modifier.padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -205,13 +206,14 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                     Surface(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { selectedRegion = CurrencyRegion.INTERNATIONAL },
                         shape = RoundedCornerShape(10.dp),
                         color = if (isIntl) TealPrimary else Color.Transparent
                     ) {
                         Row(
-                            modifier = Modifier.padding(vertical = 10.dp),
+                            modifier = Modifier.padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -393,7 +395,9 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                                 onClick = {
                                     Toast.makeText(context, "${tier.name} is your current active plan.", Toast.LENGTH_SHORT).show()
                                 },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text("Current Active Plan")
@@ -401,7 +405,9 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                         } else {
                             Button(
                                 onClick = { showPlanConfirmationDialog = tier },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (tier.isPopular) TealPrimary else MaterialTheme.colorScheme.surfaceVariant,
@@ -623,14 +629,15 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
 
                                     Button(
                                         onClick = { selectedCoachForBooking = coach },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = TealPrimary,
                                             contentColor = Color.White
-                                        )
+                                        ),
+                                        modifier = Modifier.heightIn(min = 48.dp)
                                     ) {
-                                        Text("Book 1:1", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Book 1:1", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }

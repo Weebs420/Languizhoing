@@ -128,7 +128,7 @@ fun PhrasebookScreen(
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             categories.forEach { (catId, label) ->
                 val isSelected = selectedCategory == catId
@@ -140,7 +140,9 @@ fun PhrasebookScreen(
                         selectedContainerColor = TealPrimary,
                         selectedLabelColor = Color.White
                     ),
-                    modifier = Modifier.testTag("category_filter_$label")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("category_filter_$label")
                 )
             }
         }
@@ -240,50 +242,62 @@ fun PhrasebookScreen(
                                 )
                             }
 
+                            Spacer(modifier = Modifier.height(4.dp))
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                OutlinedButton(
+                                    onClick = { onOpenInTranslator(item.bangla) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { onOpenInTranslator(item.bangla) }
+                                        .weight(1.3f)
+                                        .heightIn(min = 48.dp)
                                         .testTag("phrase_translate_${item.id}")
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Translate,
-                                            contentDescription = "Try in Translator",
-                                            modifier = Modifier.size(13.dp),
-                                            tint = TealPrimary
-                                        )
-                                        Text(
-                                            text = "Try in Translator",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = TealPrimary
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.Translate,
+                                        contentDescription = "Try in Translator",
+                                        modifier = Modifier.size(16.dp),
+                                        tint = TealPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Try in Translator",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TealPrimary
+                                    )
                                 }
 
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val textToCopy = "${item.bangla} — ${item.english}"
+                                        clipboardManager.setText(AnnotatedString(textToCopy))
+                                        copiedId = item.id
+                                        Toast.makeText(context, "Copied phrase", Toast.LENGTH_SHORT).show()
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("phrase_copy_${item.id}")
+                                ) {
                                     Icon(
                                         imageVector = if (copiedId == item.id) Icons.Default.Check else Icons.Default.ContentCopy,
-                                        contentDescription = "Tap to copy",
-                                        modifier = Modifier.size(12.dp),
+                                        contentDescription = "Copy phrase",
+                                        modifier = Modifier.size(15.dp),
                                         tint = if (copiedId == item.id) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (copiedId == item.id) "Copied" else "Tap card to copy",
-                                        fontSize = 11.sp,
+                                        text = if (copiedId == item.id) "Copied" else "Copy",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = if (copiedId == item.id) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }

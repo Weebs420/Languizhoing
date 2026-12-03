@@ -175,7 +175,7 @@ fun GrammarGuideScreen(modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             categories.forEach { cat ->
                 val isSelected = selectedCategory == cat
@@ -373,12 +373,13 @@ fun GrammarGuideScreen(modifier: Modifier = Modifier) {
                                                                 color = TealDark
                                                             )
 
-                                                            // Quick Copy Pill
+                                                            // Quick Copy Pill (>=48dp touch target)
                                                             Surface(
-                                                                shape = RoundedCornerShape(4.dp),
-                                                                color = TealPrimary.copy(alpha = 0.1f),
+                                                                shape = RoundedCornerShape(8.dp),
+                                                                color = TealPrimary.copy(alpha = 0.12f),
                                                                 modifier = Modifier
-                                                                    .clip(RoundedCornerShape(4.dp))
+                                                                    .minimumInteractiveComponentSize()
+                                                                    .clip(RoundedCornerShape(8.dp))
                                                                     .clickable {
                                                                         val textToCopy = "${comp.item1Value} vs ${comp.item2Value}"
                                                                         clipboardManager.setText(AnnotatedString(textToCopy))
@@ -391,10 +392,10 @@ fun GrammarGuideScreen(modifier: Modifier = Modifier) {
                                                             ) {
                                                                 Text(
                                                                     text = "Copy Example",
-                                                                    fontSize = 9.sp,
-                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    fontSize = 11.sp,
+                                                                    fontWeight = FontWeight.Bold,
                                                                     color = TealDark,
-                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                                                 )
                                                             }
                                                         }

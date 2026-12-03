@@ -181,14 +181,14 @@ fun FeedbackDialog(
                                 )
 
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     (1..5).forEach { starIndex ->
                                         IconButton(
                                             onClick = { rating = starIndex },
                                             modifier = Modifier
-                                                .size(44.dp)
+                                                .size(48.dp)
                                                 .testTag("feedback_star_$starIndex")
                                         ) {
                                             Icon(
@@ -217,7 +217,7 @@ fun FeedbackDialog(
                         }
 
                         // Category Chips
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = "Category",
                                 style = MaterialTheme.typography.labelMedium,
@@ -229,7 +229,7 @@ fun FeedbackDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 FeedbackCategory.values().forEach { cat ->
                                     val selected = selectedCategory == cat
@@ -238,7 +238,9 @@ fun FeedbackDialog(
                                         onClick = { selectedCategory = cat },
                                         label = { Text(cat.displayName) },
                                         shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.testTag("feedback_cat_${cat.name.lowercase()}")
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("feedback_cat_${cat.name.lowercase()}")
                                     )
                                 }
                             }
@@ -259,7 +261,11 @@ fun FeedbackDialog(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { includeContext = !includeContext },
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
@@ -272,7 +278,7 @@ fun FeedbackDialog(
                                         Checkbox(
                                             checked = includeContext,
                                             onCheckedChange = { includeContext = it },
-                                            modifier = Modifier.size(24.dp)
+                                            modifier = Modifier.minimumInteractiveComponentSize()
                                         )
                                     }
 
@@ -326,7 +332,7 @@ fun FeedbackDialog(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .height(54.dp)
                                 .testTag("submit_feedback_btn"),
                             shape = RoundedCornerShape(12.dp)
                         ) {

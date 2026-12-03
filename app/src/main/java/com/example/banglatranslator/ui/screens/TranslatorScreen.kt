@@ -39,12 +39,16 @@ import com.example.banglatranslator.data.FeedbackRepository
 import com.example.banglatranslator.data.GeminiTranslationService
 import com.example.banglatranslator.data.TranslationEngine
 import com.example.banglatranslator.data.TranslationHistoryRepository
+import com.example.banglatranslator.data.UserPersonaRepository
 import com.example.banglatranslator.model.TargetLanguage
 import com.example.banglatranslator.model.Tone
 import com.example.banglatranslator.model.TranslationHistoryItem
 import com.example.banglatranslator.model.TranslationResult
+import com.example.banglatranslator.ui.AppTab
 import com.example.banglatranslator.ui.TranslatorPrefill
+import com.example.banglatranslator.ui.components.AppGuideBottomSheet
 import com.example.banglatranslator.ui.components.FeedbackDialog
+import com.example.banglatranslator.ui.components.UserPersonasBottomSheet
 import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
@@ -57,7 +61,8 @@ import java.util.Locale
 fun TranslatorScreen(
     modifier: Modifier = Modifier,
     prefill: TranslatorPrefill? = null,
-    onPrefillConsumed: () -> Unit = {}
+    onPrefillConsumed: () -> Unit = {},
+    onNavigateToTab: (AppTab) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -90,6 +95,12 @@ fun TranslatorScreen(
     var showTransitionNotice by remember {
         mutableStateOf(!uxPrefs.getBoolean("dismissed_transition_notice", false))
     }
+    var showWelcomeOverviewCard by remember {
+        mutableStateOf(!uxPrefs.getBoolean("dismissed_welcome_overview", false))
+    }
+    val personasList by UserPersonaRepository.personas.collectAsState()
+    var showAppGuideSheet by remember { mutableStateOf(false) }
+    var showUserPersonasSheet by remember { mutableStateOf(false) }
     var recentLanguages by remember {
         val savedCodes = uxPrefs.getString("recent_language_codes", null)
         val initial = if (!savedCodes.isNullOrBlank()) {
@@ -219,6 +230,7 @@ fun TranslatorScreen(
     LaunchedEffect(Unit) {
         FeedbackRepository.init(context)
         TranslationHistoryRepository.init(context)
+        UserPersonaRepository.init(context)
         if (prefill == null) {
             performTranslation()
         }
@@ -310,11 +322,17 @@ fun TranslatorScreen(
         )
     )
 
+    val mainScrollState = rememberScrollState()
+
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+        modifier = modifier.fillMaxSize()
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(mainScrollState)
+        ) {
         // Top Header: Clear Identity & Purposeful Utilities
         Box(
             modifier = Modifier
@@ -369,7 +387,7 @@ fun TranslatorScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Grayscale / Mono Audit Mode toggle pill
@@ -378,25 +396,27 @@ fun TranslatorScreen(
                         color = if (isGrayscaleAuditMode) Color.White else Color.White.copy(alpha = 0.22f),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .clickable { isGrayscaleAuditMode = !isGrayscaleAuditMode }
                             .testTag("grayscale_audit_toggle")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Contrast,
                                 contentDescription = "Toggle Grayscale Audit Mode",
                                 tint = if (isGrayscaleAuditMode) Color(0xFF0F172A) else Color.White,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = if (isGrayscaleAuditMode) "Mono ON" else "Mono OFF",
                                 color = if (isGrayscaleAuditMode) Color(0xFF0F172A) else Color.White,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -407,25 +427,27 @@ fun TranslatorScreen(
                         shape = RoundedCornerShape(20.dp),
                         color = Color.White.copy(alpha = 0.22f),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .clickable { showHistorySheet = true }
                             .testTag("header_history_button")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.History,
                                 contentDescription = "View Translation History",
                                 tint = Color.White,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "History (${historyList.size})",
                                 color = Color.White,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -436,25 +458,27 @@ fun TranslatorScreen(
                         shape = RoundedCornerShape(20.dp),
                         color = Color.White.copy(alpha = 0.22f),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .clickable { showFeedbackDialog = true }
                             .testTag("header_feedback_button")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Feedback,
                                 contentDescription = "Share Feedback",
                                 tint = Color.White,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "Feedback",
                                 color = Color.White,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -466,25 +490,27 @@ fun TranslatorScreen(
                         color = if (useClassicBanglaLayout) Color.White else Color.White.copy(alpha = 0.22f),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .clickable { setClassicLayoutMode(!useClassicBanglaLayout) }
                             .testTag("layout_version_toggle")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = if (useClassicBanglaLayout) Icons.Default.Translate else Icons.Default.Public,
                                 contentDescription = "Switch translator layout version",
                                 tint = if (useClassicBanglaLayout) TealDark else Color.White,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = if (useClassicBanglaLayout) "Classic Bangla" else "Universal Any⇄Any",
                                 color = if (useClassicBanglaLayout) TealDark else Color.White,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -586,15 +612,16 @@ fun TranslatorScreen(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         TextButton(
                             onClick = { setClassicLayoutMode(!useClassicBanglaLayout) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Text(
                                 text = if (useClassicBanglaLayout) "Try Any⇄Any" else "Use Classic",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = themePrimary
                             )
@@ -605,13 +632,13 @@ fun TranslatorScreen(
                                     showTransitionNotice = false
                                     uxPrefs.edit().putBoolean("dismissed_transition_notice", true).apply()
                                 },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Dismiss layout notice",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -760,12 +787,13 @@ fun TranslatorScreen(
                                 modifier = Modifier
                                     .weight(1.1f)
                                     .minimumInteractiveComponentSize()
+                                    .heightIn(min = 56.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { activePickerSide = "source" }
                                     .testTag("source_language_pill")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -806,15 +834,14 @@ fun TranslatorScreen(
                             }
                         }
 
-                        // Middle: Genuine Bidirectional Swap Button
+                        // Middle: Genuine Bidirectional Swap Button (48dp touch target + generous horizontal buffer)
                         Surface(
                             shape = CircleShape,
                             color = themePrimary.copy(alpha = 0.12f),
                             border = BorderStroke(1.dp, themePrimary.copy(alpha = 0.45f)),
                             modifier = Modifier
-                                .padding(horizontal = 8.dp)
-                                .minimumInteractiveComponentSize()
-                                .size(44.dp)
+                                .padding(horizontal = 12.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .clickable {
                                     swapRotation += 180f
@@ -888,12 +915,13 @@ fun TranslatorScreen(
                                 modifier = Modifier
                                     .weight(1.1f)
                                     .minimumInteractiveComponentSize()
+                                    .heightIn(min = 56.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { activePickerSide = "target" }
                                     .testTag("target_language_pill")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -931,7 +959,7 @@ fun TranslatorScreen(
                         }
                     }
 
-                    // Quick-Switch Language Pills (partner-focused in Classic mode, universal target in Any⇄Any mode)
+                    // Quick-Switch Language Pills (minimum 48dp touch area & generous 10dp spacing)
                     val chipLanguages = if (useClassicBanglaLayout) {
                         TargetLanguage.quickLanguages.filter { it != TargetLanguage.BANGLA }
                     } else {
@@ -941,7 +969,7 @@ fun TranslatorScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         chipLanguages.forEach { lang ->
                             val isSelected = if (useClassicBanglaLayout && targetLanguage == TargetLanguage.BANGLA) {
@@ -966,13 +994,13 @@ fun TranslatorScreen(
                                 label = {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        Text(lang.flagEmoji, fontSize = 12.sp)
+                                        Text(lang.flagEmoji, fontSize = 14.sp)
                                         Text(
                                             text = lang.displayName.substringBefore(" "),
-                                            fontSize = 11.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                         )
                                     }
                                 },
@@ -982,7 +1010,7 @@ fun TranslatorScreen(
                                 ),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
-                                    .height(34.dp)
+                                    .minimumInteractiveComponentSize()
                                     .testTag("quick_lang_${lang.name.lowercase()}")
                             )
                         }
@@ -1042,183 +1070,15 @@ fun TranslatorScreen(
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            // Inline Samples Drawer Toggle (always available for any language!)
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (showSamplesDrawer) themePrimary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (showSamplesDrawer) themePrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                                ),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { showSamplesDrawer = !showSamplesDrawer }
-                                    .testTag("toggle_samples_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Bolt,
-                                        contentDescription = "Sample phrases",
-                                        tint = if (showSamplesDrawer) themePrimary else themeDark,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Samples",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (showSamplesDrawer) themePrimary else themeDark
-                                    )
-                                }
-                            }
-
-                            // Paste Affordance
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { pasteFromClipboard() }
-                                    .testTag("paste_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentPaste,
-                                        contentDescription = "Paste text",
-                                        tint = themeDark,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Paste",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = themeDark
-                                    )
-                                }
-                            }
-
-                            // Clear Affordance
-                            if (text.isNotEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f)),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            text = ""
-                                            result = null
-                                        }
-                                        .testTag("clear_button")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Clear,
-                                            contentDescription = "Clear text",
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = "Clear",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        val wordCount = if (text.isBlank()) 0 else text.trim().split(Regex("\\s+")).size
+                        Text(
+                            text = "$wordCount ${if (wordCount == 1) "word" else "words"} · ${text.length}/4000",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
-                    // Expandable Samples Drawer inside Composer
-                    AnimatedVisibility(
-                        visible = showSamplesDrawer,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            samplePhraseCategories.forEach { (catTitle, samples) ->
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = catTitle,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = themeDark
-                                    )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        samples.forEach { sample ->
-                                            Surface(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .clickable {
-                                                        text = sample.phrase
-                                                        if (sourceLanguage != TargetLanguage.AUTO_DETECT) {
-                                                            sourceLanguage = sample.lang
-                                                        }
-                                                        if (targetLanguage == sample.lang) {
-                                                            targetLanguage = if (sample.lang == TargetLanguage.ENGLISH_US) {
-                                                                TargetLanguage.BANGLA
-                                                            } else {
-                                                                TargetLanguage.ENGLISH_US
-                                                            }
-                                                        }
-                                                        showSamplesDrawer = false
-                                                        performTranslation()
-                                                    }
-                                                    .widthIn(max = 240.dp),
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                                border = CardDefaults.outlinedCardBorder()
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    Text(text = sample.lang.flagEmoji, fontSize = 13.sp)
-                                                    Text(
-                                                        text = sample.phrase,
-                                                        fontSize = 12.sp,
-                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
                         text = "2. Enter or paste phrase — idioms, street slang, Banglish & any global language are translated faithfully.",
@@ -1227,7 +1087,7 @@ fun TranslatorScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     OutlinedTextField(
                         value = text,
@@ -1254,61 +1114,226 @@ fun TranslatorScreen(
                         shape = RoundedCornerShape(12.dp)
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Live Counter + Familiar Source Listen Speaker Affordance
+                    // Ergonomic Thumb-Zone Composer Action Row (Listen, Samples, Paste, Clear — >=48dp touch targets & 10dp spacing)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val wordCount = if (text.isBlank()) 0 else text.trim().split(Regex("\\s+")).size
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (text.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = themePrimary.copy(alpha = 0.08f),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { speakText(text, sourceLanguage, resolvedTextForAuto = text) }
-                                        .testTag("source_tts_button")
+                        if (text.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = themePrimary.copy(alpha = 0.1f),
+                                border = BorderStroke(1.dp, themePrimary.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { speakText(text, sourceLanguage, resolvedTextForAuto = text) }
+                                    .testTag("source_tts_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    Icon(
+                                        imageVector = Icons.Default.VolumeUp,
+                                        contentDescription = "Listen to source text",
+                                        tint = themePrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Listen",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = themePrimary
+                                    )
+                                }
+                            }
+                        }
+
+                        // Inline Samples Drawer Toggle
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (showSamplesDrawer) themePrimary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                1.dp,
+                                if (showSamplesDrawer) themePrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showSamplesDrawer = !showSamplesDrawer }
+                                .testTag("toggle_samples_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Bolt,
+                                    contentDescription = "Sample phrases",
+                                    tint = if (showSamplesDrawer) themePrimary else themeDark,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Samples",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (showSamplesDrawer) themePrimary else themeDark
+                                )
+                            }
+                        }
+
+                        // Paste Affordance
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { pasteFromClipboard() }
+                                .testTag("paste_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentPaste,
+                                    contentDescription = "Paste text",
+                                    tint = themeDark,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Paste",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = themeDark
+                                )
+                            }
+                        }
+
+                        // Clear Affordance
+                        if (text.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        text = ""
+                                        result = null
+                                    }
+                                    .testTag("clear_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Clear,
+                                        contentDescription = "Clear text",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Clear",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Expandable Samples Drawer inside Composer
+                    AnimatedVisibility(
+                        visible = showSamplesDrawer,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            samplePhraseCategories.forEach { (catTitle, samples) ->
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = catTitle,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = themeDark
+                                    )
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.VolumeUp,
-                                            contentDescription = "Listen to source text",
-                                            tint = themePrimary,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = "Listen",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = themePrimary
-                                        )
+                                        samples.forEach { sample ->
+                                            Surface(
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .heightIn(min = 48.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clickable {
+                                                        text = sample.phrase
+                                                        if (sourceLanguage != TargetLanguage.AUTO_DETECT) {
+                                                            sourceLanguage = sample.lang
+                                                        }
+                                                        if (targetLanguage == sample.lang) {
+                                                            targetLanguage = if (sample.lang == TargetLanguage.ENGLISH_US) {
+                                                                TargetLanguage.BANGLA
+                                                            } else {
+                                                                TargetLanguage.ENGLISH_US
+                                                            }
+                                                        }
+                                                        showSamplesDrawer = false
+                                                        performTranslation()
+                                                    }
+                                                    .widthIn(max = 240.dp),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                                border = CardDefaults.outlinedCardBorder()
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text(text = sample.lang.flagEmoji, fontSize = 14.sp)
+                                                    Text(
+                                                        text = sample.phrase,
+                                                        fontSize = 12.sp,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
-                            Text(
-                                text = "$wordCount ${if (wordCount == 1) "word" else "words"}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
-
-                        Text(
-                            text = "${text.length} / 4000",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -1335,7 +1360,7 @@ fun TranslatorScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Tone.values().forEach { t ->
                         val isSelected = tone == t
@@ -1352,6 +1377,7 @@ fun TranslatorScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
+                                .heightIn(min = 56.dp)
                                 .clickable {
                                     tone = t
                                     performTranslation()
@@ -1366,7 +1392,7 @@ fun TranslatorScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    .padding(vertical = 12.dp, horizontal = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Row(
@@ -1404,7 +1430,7 @@ fun TranslatorScreen(
                 enabled = isTranslateAfforded,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(56.dp)
                     .testTag("translate_button"),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -1596,7 +1622,7 @@ fun TranslatorScreen(
 
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         if (matchingHistoryItem != null) {
                                             IconButton(
@@ -1610,15 +1636,14 @@ fun TranslatorScreen(
                                                     Toast.makeText(context, nextMsg, Toast.LENGTH_SHORT).show()
                                                 },
                                                 modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
-                                                    .size(32.dp)
+                                                    .size(48.dp)
                                                     .testTag("result_favorite_button")
                                             ) {
                                                 Icon(
                                                     imageVector = if (matchingHistoryItem.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
                                                     contentDescription = if (matchingHistoryItem.isFavorite) "Remove bookmark" else "Bookmark translation",
                                                     tint = if (matchingHistoryItem.isFavorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(20.dp)
+                                                    modifier = Modifier.size(22.dp)
                                                 )
                                             }
                                         }
@@ -1725,10 +1750,10 @@ fun TranslatorScreen(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                                 Spacer(modifier = Modifier.height(10.dp))
 
-                                // Bottom Action Bar
+                                // Bottom Action Bar (generous >=48dp height & 10-12dp spacing)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     OutlinedButton(
@@ -1741,11 +1766,14 @@ fun TranslatorScreen(
                                             }
                                         },
                                         shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                         colors = if (isSpeaking) ButtonDefaults.outlinedButtonColors(
                                             containerColor = themePrimary.copy(alpha = 0.15f)
                                         ) else ButtonDefaults.outlinedButtonColors(),
-                                        modifier = Modifier.minimumInteractiveComponentSize().testTag("tts_button")
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("tts_button")
                                     ) {
                                         Icon(
                                             imageVector = if (isSpeaking) Icons.Default.GraphicEq else Icons.Default.VolumeUp,
@@ -1753,54 +1781,58 @@ fun TranslatorScreen(
                                             modifier = Modifier.size(16.dp),
                                             tint = themePrimary
                                         )
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
                                         Text(
-                                            text = if (isSpeaking) "Speaking…" else "Listen",
+                                            text = if (isSpeaking) "Stop" else "Listen",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = themePrimary
                                         )
                                     }
 
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        // 2. Share Signifier
-                                        OutlinedButton(
-                                            onClick = { shareText(currentResult.translation) },
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                            modifier = Modifier.minimumInteractiveComponentSize().testTag("share_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Share,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(text = "Share", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        }
+                                    // 2. Share Signifier
+                                    OutlinedButton(
+                                        onClick = { shareText(currentResult.translation) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("share_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Share,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(text = "Share", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
 
-                                        // 3. Copy Signifier
-                                        val copyLabel = currentResult.targetLanguage.displayName
-                                        Button(
-                                            onClick = { copyToClipboard(currentResult.translation, copyLabel) },
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = themePrimary),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier.minimumInteractiveComponentSize().testTag("copy_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = if (copiedField == copyLabel) Icons.Default.Check else Icons.Default.ContentCopy,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = if (copiedField == copyLabel) "Copied" else "Copy",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
+                                    // 3. Copy Signifier
+                                    val copyLabel = currentResult.targetLanguage.displayName
+                                    Button(
+                                        onClick = { copyToClipboard(currentResult.translation, copyLabel) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = themePrimary),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                        modifier = Modifier
+                                            .weight(1.1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("copy_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (copiedField == copyLabel) Icons.Default.Check else Icons.Default.ContentCopy,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = if (copiedField == copyLabel) "Copied" else "Copy",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
 
@@ -1823,12 +1855,13 @@ fun TranslatorScreen(
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (isTranslationHelpful != null) themePrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (isTranslationHelpful != null) FontWeight.Bold else FontWeight.Normal
+                                        fontWeight = if (isTranslationHelpful != null) FontWeight.Bold else FontWeight.Normal,
+                                        modifier = Modifier.weight(1f)
                                     )
 
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         IconButton(
                                             onClick = {
@@ -1845,14 +1878,14 @@ fun TranslatorScreen(
                                                 )
                                             },
                                             modifier = Modifier
-                                                .size(34.dp)
+                                                .size(48.dp)
                                                 .testTag("feedback_thumb_up")
                                         ) {
                                             Icon(
                                                 imageVector = if (isTranslationHelpful == true) Icons.Default.ThumbUp else Icons.Default.ThumbUpOffAlt,
                                                 contentDescription = "Accurate translation",
                                                 tint = if (isTranslationHelpful == true) themePrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
 
@@ -1862,28 +1895,28 @@ fun TranslatorScreen(
                                                 showFeedbackDialog = true
                                             },
                                             modifier = Modifier
-                                                .size(34.dp)
+                                                .size(48.dp)
                                                 .testTag("feedback_thumb_down")
                                         ) {
                                             Icon(
                                                 imageVector = if (isTranslationHelpful == false) Icons.Default.ThumbDown else Icons.Default.ThumbDownOffAlt,
                                                 contentDescription = "Inaccurate translation",
                                                 tint = if (isTranslationHelpful == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
 
                                         IconButton(
                                             onClick = { showFeedbackDialog = true },
                                             modifier = Modifier
-                                                .size(34.dp)
+                                                .size(48.dp)
                                                 .testTag("feedback_dialog_button")
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.ChatBubbleOutline,
                                                 contentDescription = "Send detailed feedback",
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     }
@@ -1913,15 +1946,13 @@ fun TranslatorScreen(
                                         )
                                         IconButton(
                                             onClick = { copyToClipboard(currentResult.literal, "Literal") },
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .size(36.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = if (copiedField == "Literal") Icons.Default.Check else Icons.Default.ContentCopy,
                                                 contentDescription = "Copy Literal",
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     }
@@ -1986,6 +2017,272 @@ fun TranslatorScreen(
                                             )
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ==========================================
+            // HOW IT WORKS & WHAT'S POSSIBLE (BELOW TRANSLATION)
+            // ==========================================
+            AnimatedVisibility(
+                visible = showWelcomeOverviewCard,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("welcome_overview_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.5.dp, themePrimary.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Explore,
+                                    contentDescription = null,
+                                    tint = themePrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "How It Works · What's Possible",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = themeDark
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    showWelcomeOverviewCard = false
+                                    uxPrefs.edit().putBoolean("dismissed_welcome_overview", true).apply()
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("dismiss_welcome_overview_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Minimize welcome guide",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "• Translate Any ⇄ Any language (or Auto-Detect) with instant audio pronunciation & local history.",
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "• Capture real Bangla street slang, Banglish, idioms & তুই / তুমি / আপনি politeness tiers without censorship.",
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "• Explore bottom tabs for Phrasebook idioms, Oxford 3000/5000 Vocab, 1:1 Coaching, and Spoken Grammar.",
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = { showAppGuideSheet = true },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = themePrimary),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("open_full_tour_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MenuBook,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "See Full Tour",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = { showUserPersonasSheet = true },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, themePrimary.copy(alpha = 0.55f)),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("open_personas_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Groups,
+                                    contentDescription = null,
+                                    tint = themeDark,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "User Personas",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = themeDark
+                                )
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    showWelcomeOverviewCard = false
+                                    uxPrefs.edit().putBoolean("dismissed_welcome_overview", true).apply()
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Text(
+                                    text = "Got it",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!showWelcomeOverviewCard) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, themePrimary.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.HelpOutline,
+                                contentDescription = null,
+                                tint = themePrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "How It Works & User Personas",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "3-step workflow, tabs tour & target audience profiles",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = themePrimary.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, themePrimary.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { showAppGuideSheet = true }
+                                    .testTag("header_guide_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Explore,
+                                        contentDescription = "How the app works and what is possible",
+                                        tint = themeDark,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "How It Works",
+                                        color = themeDark,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                border = BorderStroke(1.dp, themePrimary.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { showUserPersonasSheet = true }
+                                    .testTag("open_personas_btn")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Groups,
+                                        contentDescription = "View and create user personas",
+                                        tint = themeDark,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "User Personas",
+                                        color = themeDark,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -2088,6 +2385,111 @@ fun TranslatorScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+        }
+
+        // Ergonomic Thumb-Zone Quick Action Dock (easy acquisition regardless of scroll position)
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("thumb_zone_action_dock")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { showHistorySheet = true },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("dock_history_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.History,
+                        contentDescription = "Open History",
+                        modifier = Modifier.size(18.dp),
+                        tint = themeDark
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "History",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = themeDark
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { showFeedbackDialog = true },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("dock_feedback_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Feedback,
+                        contentDescription = "Open Feedback",
+                        modifier = Modifier.size(18.dp),
+                        tint = themeDark
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Feedback",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = themeDark
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        if (text.isBlank()) {
+                            pasteFromClipboard()
+                        } else {
+                            performTranslation()
+                            coroutineScope.launch {
+                                mainScrollState.animateScrollTo(0)
+                            }
+                        }
+                    },
+                    enabled = !isTranslating,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = themePrimary),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("dock_translate_button")
+                ) {
+                    Icon(
+                        imageVector = if (text.isBlank()) Icons.Default.ContentPaste else Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = when {
+                            isTranslating -> "Translating…"
+                            text.isBlank() -> "Paste & Translate"
+                            else -> "Translate"
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
 
         // Full History Bottom Sheet
         if (showHistorySheet) {
@@ -2158,6 +2560,61 @@ fun TranslatorScreen(
                     }
                 },
                 onDismiss = { activePickerSide = null }
+            )
+        }
+
+        // Interactive "How It Works & What's Possible" Bottom Sheet
+        if (showAppGuideSheet) {
+            AppGuideBottomSheet(
+                onDismiss = { showAppGuideSheet = false },
+                onNavigateToTab = { tab ->
+                    showAppGuideSheet = false
+                    onNavigateToTab(tab)
+                },
+                onTryMultilingualExample = {
+                    if (useClassicBanglaLayout) {
+                        setClassicLayoutMode(false)
+                    }
+                    sourceLanguage = TargetLanguage.AUTO_DETECT
+                    targetLanguage = TargetLanguage.BANGLA
+                    text = "¿Cómo estás? Muchas gracias."
+                    performTranslation()
+                },
+                onOpenPersonas = {
+                    showAppGuideSheet = false
+                    showUserPersonasSheet = true
+                }
+            )
+        }
+
+        // Interactive "User Personas" Showcase & Builder Bottom Sheet
+        if (showUserPersonasSheet) {
+            UserPersonasBottomSheet(
+                personas = personasList,
+                onDismiss = { showUserPersonasSheet = false },
+                onCreatePersona = { newPersona ->
+                    UserPersonaRepository.addCustomPersona(newPersona)
+                    Toast.makeText(context, "Persona \"${newPersona.name}\" saved!", Toast.LENGTH_SHORT).show()
+                },
+                onDeleteCustomPersona = { id ->
+                    UserPersonaRepository.deleteCustomPersona(id)
+                    Toast.makeText(context, "Custom persona removed", Toast.LENGTH_SHORT).show()
+                },
+                onTryPersonaScenario = { persona ->
+                    val src = TargetLanguage.fromCodeOrName(persona.sampleSourceCode) ?: TargetLanguage.AUTO_DETECT
+                    val dst = TargetLanguage.fromCodeOrName(persona.sampleTargetCode) ?: TargetLanguage.ENGLISH_US
+                    if (useClassicBanglaLayout && src != TargetLanguage.BANGLA && dst != TargetLanguage.BANGLA) {
+                        setClassicLayoutMode(false)
+                    }
+                    if (useClassicBanglaLayout && src == TargetLanguage.AUTO_DETECT) {
+                        setClassicLayoutMode(false)
+                    }
+                    sourceLanguage = src
+                    targetLanguage = dst
+                    tone = persona.sampleTone
+                    text = persona.samplePhrase
+                    performTranslation()
+                }
             )
         }
     }
@@ -2296,7 +2753,7 @@ fun LanguagePickerBottomSheet(
                     .fillMaxWidth()
                     .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 filteredLanguages.forEach { lang ->
                     val isSelected = lang == selectedLanguage
@@ -2433,33 +2890,33 @@ fun HistoryItemCard(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     IconButton(
                         onClick = onToggleFavorite,
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(48.dp)
                             .testTag("fav_btn_${item.id}")
                     ) {
                         Icon(
                             imageVector = if (item.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
                             contentDescription = if (item.isFavorite) "Remove from favorites" else "Add to favorites",
                             tint = if (item.isFavorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
                     IconButton(
                         onClick = onDelete,
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(48.dp)
                             .testTag("delete_btn_${item.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,
                             contentDescription = "Delete from history",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -2499,29 +2956,29 @@ fun HistoryItemCard(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     IconButton(
                         onClick = onSpeak,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.VolumeUp,
                             contentDescription = "Pronounce",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
                     IconButton(
                         onClick = onCopy,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy translation",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -2599,12 +3056,14 @@ fun TranslationHistoryBottomSheet(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (historyList.isNotEmpty()) {
                         IconButton(
                             onClick = { showClearConfirmDialog = true },
-                            modifier = Modifier.testTag("clear_all_history_btn")
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("clear_all_history_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteSweep,
@@ -2616,7 +3075,9 @@ fun TranslationHistoryBottomSheet(
 
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.testTag("close_history_sheet_btn")
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("close_history_sheet_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -2656,7 +3117,7 @@ fun TranslationHistoryBottomSheet(
             // Filter Chips
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FilterChip(
                     selected = !showOnlyFavorites,
@@ -2668,7 +3129,8 @@ fun TranslationHistoryBottomSheet(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                    }
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 )
 
                 FilterChip(
