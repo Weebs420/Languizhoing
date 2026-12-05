@@ -429,6 +429,27 @@ object TranslationEngine {
             )
         }
 
+        OfflinePackRepository.lookupInstalledPackPhrase(trimmed, targetLanguage)?.let { packPhrase ->
+            val translatedOut = if (targetLanguage == TargetLanguage.BANGLA) packPhrase.banglaText else packPhrase.targetText
+            return TranslationResult(
+                originalBangla = trimmed,
+                translation = translatedOut,
+                literal = packPhrase.literal,
+                sourceLanguage = effectiveSource,
+                targetLanguage = targetLanguage,
+                tone = tone,
+                pronunciation = packPhrase.phonetic,
+                notes = listOf(
+                    packPhrase.note,
+                    "Served from installed ${targetLanguage.displayName} Offline Language Pack."
+                ),
+                isGeminiPowered = false,
+                detectedDialect = "Offline Pack (${targetLanguage.displayName} · ${tone.label})",
+                detectedSourceLanguage = detectedName,
+                isBanglaToTarget = effectiveSource == TargetLanguage.BANGLA
+            )
+        }
+
         if (targetLanguage == TargetLanguage.BANGLA) {
             return translateToBangla(trimmed, tone, effectiveSource, detectedName)
         }

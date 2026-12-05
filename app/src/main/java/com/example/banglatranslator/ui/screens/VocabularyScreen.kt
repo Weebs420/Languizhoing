@@ -3,6 +3,7 @@ package com.example.banglatranslator.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -11,10 +12,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
@@ -30,14 +36,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.banglatranslator.data.FlashcardSrsRepository
 import com.example.banglatranslator.data.VocabularyRepository
+import com.example.banglatranslator.model.FlashcardRating
+import com.example.banglatranslator.model.VocabularyEntry
 import com.example.banglatranslator.ui.theme.*
 
 @Composable
 fun VocabularyScreen(
     modifier: Modifier = Modifier,
+    initialFlashcardMode: Boolean = false,
+    onFlashcardModeConsumed: () -> Unit = {},
     onOpenInTranslator: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -47,12 +59,32 @@ fun VocabularyScreen(
     var selectedList by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var copiedId by remember { mutableStateOf<Int?>(null) }
+    var isFlashcardMode by remember { mutableStateOf(initialFlashcardMode) }
+    var reviewAllOverride by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        FlashcardSrsRepository.init(context)
+    }
+
+    LaunchedEffect(initialFlashcardMode) {
+        if (initialFlashcardMode) {
+            isFlashcardMode = true
+            onFlashcardModeConsumed()
+        }
+    }
+
+    val srsProgress by FlashcardSrsRepository.progressMap.collectAsState()
+    val totalReviews by FlashcardSrsRepository.totalReviews.collectAsState()
 
     val cefrFilters = listOf(null to "All", "A1" to "A1", "A2" to "A2", "B1" to "B1", "B2" to "B2", "C1" to "C1")
     val listFilters = listOf(null to "Both", "3000" to "Oxford 3000", "5000" to "Oxford 5000")
 
     val filteredList = remember(selectedCefr, selectedList, searchQuery) {
         VocabularyRepository.filter(selectedCefr, selectedList, searchQuery)
+    }
+
+    val dueCards = remember(filteredList, srsProgress) {
+        FlashcardSrsRepository.getDueCards(filteredList)
     }
 
     fun getCefrColor(level: String): Color {
@@ -87,10 +119,83 @@ fun VocabularyScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Oxford 3000 & 5000 · ${filteredList.size} words matched",
+                    text = "Oxford 3000 & 5000 · ${filteredList.size} words matched · ${dueCards.size} due",
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 13.sp
                 )
+
+                // Browse vs Flashcard Review Switcher (>=48dp touch targets)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (!isFlashcardMode) Color.White else Color.White.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { isFlashcardMode = false }
+                            .testTag("vocab_mode_list")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MenuBook,
+                                contentDescription = "Browse word list",
+                                tint = if (!isFlashcardMode) TealDark else Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Word List",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (!isFlashcardMode) TealDark else Color.White
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isFlashcardMode) Color.White else Color.White.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                isFlashcardMode = true
+                                reviewAllOverride = false
+                            }
+                            .testTag("vocab_mode_flashcards")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Style,
+                                contentDescription = "Spaced-repetition flashcards",
+                                tint = if (isFlashcardMode) TealDark else Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Flashcards (${dueCards.size})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isFlashcardMode) TealDark else Color.White
+                            )
+                        }
+                    }
+                }
 
                 OutlinedTextField(
                     value = searchQuery,
@@ -175,6 +280,25 @@ fun VocabularyScreen(
             }
         }
 
+        if (isFlashcardMode) {
+            FlashcardReviewContent(
+                filteredList = filteredList,
+                dueCards = dueCards,
+                reviewAllOverride = reviewAllOverride,
+                totalReviews = totalReviews,
+                masteredCount = srsProgress.values.count { it.repetitions >= 2 },
+                getCefrColor = ::getCefrColor,
+                onEnableReviewAll = { reviewAllOverride = true },
+                onResetProgress = {
+                    FlashcardSrsRepository.resetProgress()
+                    reviewAllOverride = false
+                },
+                onOpenInTranslator = onOpenInTranslator,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        } else {
         // Word List
         LazyColumn(
             modifier = Modifier
@@ -396,5 +520,357 @@ fun VocabularyScreen(
                 }
             }
         }
+        }
     }
 }
+
+@Composable
+private fun FlashcardReviewContent(
+    filteredList: List<VocabularyEntry>,
+    dueCards: List<VocabularyEntry>,
+    reviewAllOverride: Boolean,
+    totalReviews: Int,
+    masteredCount: Int,
+    getCefrColor: (String) -> Color,
+    onEnableReviewAll: () -> Unit,
+    onResetProgress: () -> Unit,
+    onOpenInTranslator: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val activeDeck = if (reviewAllOverride) filteredList else dueCards
+    val currentCard = activeDeck.firstOrNull()
+    var isFlipped by remember(currentCard?.id) { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(bottom = 80.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Progress Telemetry Strip
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Reviews: $totalReviews · Mastered: $masteredCount",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TealDark
+                )
+                Text(
+                    text = if (reviewAllOverride) "Free Study (${activeDeck.size})" else "Due Now: ${dueCards.size}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TealPrimary
+                )
+            }
+        }
+
+        if (currentCard == null) {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, TealPrimary.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("flashcard_empty_state")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = TealPrimary,
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Text(
+                        text = if (filteredList.isEmpty()) "No words match current filter" else "All due flashcards caught up!",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = if (filteredList.isEmpty()) {
+                            "Clear search or switch CEFR filters above to review cards."
+                        } else {
+                            "SM-2 spaced repetition has scheduled all matching cards for future intervals."
+                        },
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+
+                    if (filteredList.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = onEnableReviewAll,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("flashcard_review_all_btn")
+                            ) {
+                                Text("Study All (${filteredList.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = onResetProgress,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("flashcard_reset_btn")
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Reset Deck", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Interactive Flip Card
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isFlipped) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    }
+                ),
+                border = BorderStroke(1.5.dp, TealPrimary.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 240.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { isFlipped = !isFlipped }
+                    .testTag("flashcard_flip_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = getCefrColor(currentCard.cefr)
+                        ) {
+                            Text(
+                                text = currentCard.cefr.uppercase(),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+
+                        Text(
+                            text = if (isFlipped) "ANSWER" else "TAP TO FLIP",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TealPrimary,
+                            letterSpacing = 0.8.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = currentCard.word,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = currentCard.pos,
+                        fontSize = 14.sp,
+                        fontStyle = FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (isFlipped) {
+                        HorizontalDivider(color = TealPrimary.copy(alpha = 0.25f))
+                        Text(
+                            text = currentCard.banglaMeaning,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TealDark,
+                            textAlign = TextAlign.Center
+                        )
+                        currentCard.exampleUs?.let { ex ->
+                            Text(
+                                text = "“$ex”",
+                                fontSize = 13.sp,
+                                fontStyle = FontStyle.Italic,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Flip,
+                                contentDescription = null,
+                                tint = TealPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Recall Bangla meaning, then flip card",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        currentCard.audioUs?.let { audioUrl ->
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(audioUrl)))
+                                    }.onFailure {
+                                        Toast.makeText(context, "Audio unavailable", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Icon(Icons.Default.VolumeUp, contentDescription = "US Audio", modifier = Modifier.size(16.dp), tint = TealPrimary)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Pronounce", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenInTranslator(currentCard.word) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Default.Translate, contentDescription = "Open in Translator", modifier = Modifier.size(16.dp), tint = TealPrimary)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Translate", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                        }
+                    }
+                }
+            }
+
+            if (!isFlipped) {
+                Button(
+                    onClick = { isFlipped = true },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("flashcard_reveal_btn")
+                ) {
+                    Icon(Icons.Default.Flip, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Reveal Meaning", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            } else {
+                Text(
+                    text = "HOW WELL DID YOU RECALL THIS WORD?",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    letterSpacing = 0.6.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FlashcardRating.entries.forEach { rating ->
+                        val nextLabel = FlashcardSrsRepository.previewNextIntervalLabel(currentCard.id, rating)
+                        val container = when (rating) {
+                            FlashcardRating.AGAIN -> MaterialTheme.colorScheme.errorContainer
+                            FlashcardRating.HARD -> MaterialTheme.colorScheme.surfaceVariant
+                            FlashcardRating.GOOD -> MaterialTheme.colorScheme.primaryContainer
+                            FlashcardRating.EASY -> TealPrimary
+                        }
+                        val content = when (rating) {
+                            FlashcardRating.AGAIN -> MaterialTheme.colorScheme.onErrorContainer
+                            FlashcardRating.HARD -> MaterialTheme.colorScheme.onSurface
+                            FlashcardRating.GOOD -> TealDark
+                            FlashcardRating.EASY -> Color.White
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = container,
+                            border = BorderStroke(1.dp, content.copy(alpha = 0.25f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 56.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    FlashcardSrsRepository.recordReview(currentCard.id, rating)
+                                    isFlipped = false
+                                }
+                                .testTag("flashcard_rate_${rating.name.lowercase()}")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = rating.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = content
+                                )
+                                Text(
+                                    text = nextLabel,
+                                    fontSize = 10.sp,
+                                    color = content.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

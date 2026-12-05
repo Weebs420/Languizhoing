@@ -49,7 +49,8 @@ fun AppGuideBottomSheet(
     onDismiss: () -> Unit,
     onNavigateToTab: (AppTab) -> Unit,
     onTryMultilingualExample: () -> Unit,
-    onOpenPersonas: () -> Unit = {}
+    onOpenPersonas: () -> Unit = {},
+    onOpenRoadmap: () -> Unit = {}
 ) {
     val workflowSteps = listOf(
         WorkflowStep(
@@ -428,6 +429,83 @@ fun AppGuideBottomSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "Open User Personas",
+                        tint = TealPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            // What's New & Roadmap Card
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        onDismiss()
+                        onOpenRoadmap()
+                    }
+                    .testTag("guide_open_roadmap_card")
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(TealPrimary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "What's New and Roadmap",
+                            tint = TealPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "What's New & Roadmap",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = TealPrimary
+                            ) {
+                                Text(
+                                    text = "4 New Tools",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Jump straight into Voice Dictation, Split Conversation, Flashcards & Offline Packs—plus what's planned next.",
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Open What's New and Roadmap",
                         tint = TealPrimary,
                         modifier = Modifier.size(18.dp)
                     )

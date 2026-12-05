@@ -40,6 +40,7 @@ data class TranslatorPrefill(
 fun MainApp() {
     var currentTab by remember { mutableStateOf(AppTab.TRANSLATE) }
     var translatorPrefill by remember { mutableStateOf<TranslatorPrefill?>(null) }
+    var openVocabInFlashcards by remember { mutableStateOf(false) }
 
     // Intercept back button to return to Translate if on secondary tab
     if (currentTab != AppTab.TRANSLATE) {
@@ -98,7 +99,11 @@ fun MainApp() {
                 modifier = screenModifier,
                 prefill = translatorPrefill,
                 onPrefillConsumed = { translatorPrefill = null },
-                onNavigateToTab = { tab -> currentTab = tab }
+                onNavigateToTab = { tab -> currentTab = tab },
+                onOpenVocabFlashcards = {
+                    openVocabInFlashcards = true
+                    currentTab = AppTab.VOCABULARY
+                }
             )
             AppTab.PHRASEBOOK -> PhrasebookScreen(
                 modifier = screenModifier,
@@ -114,6 +119,8 @@ fun MainApp() {
             )
             AppTab.VOCABULARY -> VocabularyScreen(
                 modifier = screenModifier,
+                initialFlashcardMode = openVocabInFlashcards,
+                onFlashcardModeConsumed = { openVocabInFlashcards = false },
                 onOpenInTranslator = { englishWord ->
                     translatorPrefill = TranslatorPrefill(
                         text = englishWord,

@@ -40,7 +40,8 @@ object GeminiTranslationService {
         targetLanguage: TargetLanguage,
         tone: Tone,
         isBanglaToTarget: Boolean = true,
-        sourceLanguage: TargetLanguage = if (isBanglaToTarget) TargetLanguage.BANGLA else targetLanguage
+        sourceLanguage: TargetLanguage = if (isBanglaToTarget) TargetLanguage.BANGLA else targetLanguage,
+        isClassicBanglaLayout: Boolean = false
     ): TranslationResult = withContext(Dispatchers.IO) {
         val trimmed = banglaText.trim()
         val effectiveTarget = if (targetLanguage == TargetLanguage.AUTO_DETECT) {
@@ -75,9 +76,13 @@ object GeminiTranslationService {
                 isBanglaToTarget = isBanglaToTarget,
                 sourceLanguage = sourceLanguage
             )
-            val updatedNotes = localResult.notes.toMutableList()
+            val calibratedLocal = StpStrategyRepository.applyInternalCalibration(
+                result = localResult,
+                isClassicBanglaLayout = isClassicBanglaLayout
+            )
+            val updatedNotes = calibratedLocal.notes.toMutableList()
             updatedNotes.add("Generated with offline linguistic engine. (Add your Gemini API Key in the AI Studio Secrets panel to enable real-time Gemini 3.8 Flash translations).")
-            return@withContext localResult.copy(
+            return@withContext calibratedLocal.copy(
                 notes = updatedNotes,
                 isGeminiPowered = false
             )
@@ -93,7 +98,8 @@ object GeminiTranslationService {
                     tone = tone,
                     apiKey = apiKey,
                     isBanglaToTarget = isBanglaToTarget,
-                    sourceLanguage = sourceLanguage
+                    sourceLanguage = sourceLanguage,
+                    isClassicBanglaLayout = isClassicBanglaLayout
                 )
             } catch (e: SocketTimeoutException) {
                 Log.w(TAG, "Gemini translation attempt $attempt timed out: ${e.message}")
@@ -111,7 +117,8 @@ object GeminiTranslationService {
             targetLanguage = effectiveTarget,
             reason = if (lastException is SocketTimeoutException) "Network connection timed out" else (lastException?.message ?: "Cloud service unavailable"),
             isBanglaToTarget = isBanglaToTarget,
-            sourceLanguage = sourceLanguage
+            sourceLanguage = sourceLanguage,
+            isClassicBanglaLayout = isClassicBanglaLayout
         )
     }
 
@@ -121,8 +128,17 @@ object GeminiTranslationService {
         tone: Tone,
         apiKey: String,
         isBanglaToTarget: Boolean,
-        sourceLanguage: TargetLanguage
+        sourceLanguage: TargetLanguage,
+        isClassicBanglaLayout: Boolean = false
     ): TranslationResult {
+        val stpDecision = StpStrategyRepository.classifyInternalContext(
+            inputText = trimmed,
+            sourceLanguage = sourceLanguage,
+            targetLanguage = targetLanguage,
+            tone = tone,
+            isClassicBanglaLayout = isClassicBanglaLayout
+        )
+
         val banglaHonorificInstruction = when (tone) {
             Tone.CASUAL -> "Casual friend-to-friend spoken Dhaka Bangla using তুই/তোর or casual তুমি register, natural slang, and colloquial contractions."
             Tone.NEUTRAL -> "Natural everyday spoken Cholito Bangla using তুমি/তোমার register."
@@ -140,6 +156,8 @@ object GeminiTranslationService {
                 You are an expert multilingual lexicographer and translator across all world languages.
                 First, accurately detect the source language of the input text (including Bangla, Banglish, English, Spanish, Arabic, Hindi, Urdu, French, German, Japanese, Chinese, Korean, Portuguese, Italian, Turkish, Russian, etc.).
                 Then, $targetExtra
+
+                ${stpDecision.promptDirectives}
 
                 UNFILTERED & UNCENSORED TRANSLATION GUIDELINES:
                 - This app provides completely uncensored, faithful translations.
@@ -166,6 +184,8 @@ object GeminiTranslationService {
                 Translate the following Bangla text into ${targetLanguage.displayName} (${targetLanguage.localizedName}).
                 Apply tone register '${tone.label}' (${tone.hint}).
                 Translate cultural idioms, street slang, Gen Z slang (e.g. প্যারা, চিল, কোপ, ছ্যাঁকা), honorifics, and Banglish naturally.
+
+                ${stpDecision.promptDirectives}
 
                 UNFILTERED & UNCENSORED TRANSLATION GUIDELINES:
                 - This app provides completely uncensored, faithful translations.
@@ -194,6 +214,8 @@ object GeminiTranslationService {
                 Translate the following ${sourceLanguage.displayName} (${sourceLanguage.localizedName}) text into natural, idiomatic Bengali script (বাংলা).
                 Apply tone register '${tone.label}': $banglaHonorificInstruction
 
+                ${stpDecision.promptDirectives}
+
                 UNFILTERED & UNCENSORED TRANSLATION GUIDELINES:
                 - Preserve exact emotional intensity, idioms, and raw/street slang if present without sanitizing.
                 - Match Bangla's 3-tier honorific system (তুই / তুমি / আপনি) accurately to the selected tone.
@@ -218,6 +240,8 @@ object GeminiTranslationService {
                 You are an expert multilingual lexicographer and translator fluent in ${sourceLanguage.displayName} and ${targetLanguage.displayName}.
                 Translate the following ${sourceLanguage.displayName} (${sourceLanguage.localizedName}) text into natural, idiomatic ${targetLanguage.displayName} (${targetLanguage.localizedName}).
                 Apply tone register '${tone.label}' (${tone.hint}).
+
+                ${stpDecision.promptDirectives}
 
                 UNFILTERED & UNCENSORED TRANSLATION GUIDELINES:
                 - This app provides completely uncensored, faithful translations.
@@ -350,21 +374,24 @@ object GeminiTranslationService {
                     }
                 }
 
-                return TranslationResult(
-                    originalBangla = trimmed,
-                    translation = translation,
-                    literal = literal,
-                    sourceLanguage = resolvedSource,
-                    targetLanguage = targetLanguage,
-                    tone = tone,
-                    pronunciation = if (pronunciation.isNotBlank()) pronunciation else null,
-                    notes = notes,
-                    isGeminiPowered = true,
-                    detectedDialect = detectedDialect,
-                    detectedSourceLanguage = if (sourceLanguage == TargetLanguage.AUTO_DETECT) {
-                        detectedLangStr ?: resolvedSource.displayName
-                    } else null,
-                    isBanglaToTarget = resolvedSource == TargetLanguage.BANGLA && targetLanguage != TargetLanguage.BANGLA
+                return StpStrategyRepository.applyInternalCalibration(
+                    result = TranslationResult(
+                        originalBangla = trimmed,
+                        translation = translation,
+                        literal = literal,
+                        sourceLanguage = resolvedSource,
+                        targetLanguage = targetLanguage,
+                        tone = tone,
+                        pronunciation = if (pronunciation.isNotBlank()) pronunciation else null,
+                        notes = notes,
+                        isGeminiPowered = true,
+                        detectedDialect = detectedDialect,
+                        detectedSourceLanguage = if (sourceLanguage == TargetLanguage.AUTO_DETECT) {
+                            detectedLangStr ?: resolvedSource.displayName
+                        } else null,
+                        isBanglaToTarget = resolvedSource == TargetLanguage.BANGLA && targetLanguage != TargetLanguage.BANGLA
+                    ),
+                    isClassicBanglaLayout = isClassicBanglaLayout
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "Parsing response from $model encountered exception: ${e.message}")
@@ -378,7 +405,8 @@ object GeminiTranslationService {
             targetLanguage = targetLanguage,
             reason = lastFailureReason,
             isBanglaToTarget = isBanglaToTarget,
-            sourceLanguage = sourceLanguage
+            sourceLanguage = sourceLanguage,
+            isClassicBanglaLayout = isClassicBanglaLayout
         )
     }
 
@@ -388,7 +416,8 @@ object GeminiTranslationService {
         targetLanguage: TargetLanguage,
         reason: String,
         isBanglaToTarget: Boolean = true,
-        sourceLanguage: TargetLanguage = if (isBanglaToTarget) TargetLanguage.BANGLA else targetLanguage
+        sourceLanguage: TargetLanguage = if (isBanglaToTarget) TargetLanguage.BANGLA else targetLanguage,
+        isClassicBanglaLayout: Boolean = false
     ): TranslationResult {
         Log.i(TAG, "Serving translation seamlessly via built-in linguistic engine ($reason)")
         val fallback = TranslationEngine.translate(
@@ -398,13 +427,17 @@ object GeminiTranslationService {
             isBanglaToTarget = isBanglaToTarget,
             sourceLanguage = sourceLanguage
         )
-        val notes = fallback.notes.toMutableList()
+        val calibratedFallback = StpStrategyRepository.applyInternalCalibration(
+            result = fallback,
+            isClassicBanglaLayout = isClassicBanglaLayout
+        )
+        val notes = calibratedFallback.notes.toMutableList()
         if (reason.contains("quota", ignoreCase = true) || reason.contains("429")) {
             notes.add("⚡ Local Engine Active: Daily cloud AI request quota reached (Free Tier). Translation rendered via offline linguistic database.")
         } else {
             notes.add("⚡ Local Engine Active: Translation rendered via offline linguistic database.")
         }
-        return fallback.copy(
+        return calibratedFallback.copy(
             notes = notes,
             isGeminiPowered = false
         )

@@ -202,6 +202,14 @@ object UserPersonaRepository {
         else -> R.drawable.img_persona_tariq
     }
 
+    internal fun resolveSegmentForPersona(personaId: String) =
+        StpStrategyRepository.resolveSegmentForPersona(personaId)
+
+    internal fun resolveTargetTierForPersona(personaId: String) =
+        StpStrategyRepository.resolveTargetTierForSegment(
+            StpStrategyRepository.resolveSegmentForPersona(personaId).id
+        )
+
     fun init(context: Context) {
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

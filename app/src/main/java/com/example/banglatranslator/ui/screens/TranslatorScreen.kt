@@ -37,9 +37,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.FeedbackRepository
 import com.example.banglatranslator.data.GeminiTranslationService
+import com.example.banglatranslator.data.OfflinePackRepository
+import com.example.banglatranslator.data.StpStrategyRepository
 import com.example.banglatranslator.data.TranslationEngine
 import com.example.banglatranslator.data.TranslationHistoryRepository
 import com.example.banglatranslator.data.UserPersonaRepository
+import com.example.banglatranslator.model.RoadmapActionTarget
 import com.example.banglatranslator.model.TargetLanguage
 import com.example.banglatranslator.model.Tone
 import com.example.banglatranslator.model.TranslationHistoryItem
@@ -47,8 +50,12 @@ import com.example.banglatranslator.model.TranslationResult
 import com.example.banglatranslator.ui.AppTab
 import com.example.banglatranslator.ui.TranslatorPrefill
 import com.example.banglatranslator.ui.components.AppGuideBottomSheet
+import com.example.banglatranslator.ui.components.CapabilityRoadmapBottomSheet
+import com.example.banglatranslator.ui.components.DualMicConversationSheet
 import com.example.banglatranslator.ui.components.FeedbackDialog
+import com.example.banglatranslator.ui.components.OfflinePacksBottomSheet
 import com.example.banglatranslator.ui.components.UserPersonasBottomSheet
+import com.example.banglatranslator.ui.components.rememberVoiceDictationController
 import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
@@ -62,7 +69,8 @@ fun TranslatorScreen(
     modifier: Modifier = Modifier,
     prefill: TranslatorPrefill? = null,
     onPrefillConsumed: () -> Unit = {},
-    onNavigateToTab: (AppTab) -> Unit = {}
+    onNavigateToTab: (AppTab) -> Unit = {},
+    onOpenVocabFlashcards: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -99,8 +107,13 @@ fun TranslatorScreen(
         mutableStateOf(!uxPrefs.getBoolean("dismissed_welcome_overview", false))
     }
     val personasList by UserPersonaRepository.personas.collectAsState()
+    val offlinePacks by OfflinePackRepository.packs.collectAsState()
+    val downloadedPacksCount = remember(offlinePacks) { offlinePacks.count { it.isDownloaded } }
     var showAppGuideSheet by remember { mutableStateOf(false) }
     var showUserPersonasSheet by remember { mutableStateOf(false) }
+    var showDualMicSheet by remember { mutableStateOf(false) }
+    var showOfflinePacksSheet by remember { mutableStateOf(false) }
+    var showRoadmapSheet by remember { mutableStateOf(false) }
     var recentLanguages by remember {
         val savedCodes = uxPrefs.getString("recent_language_codes", null)
         val initial = if (!savedCodes.isNullOrBlank()) {
@@ -203,7 +216,8 @@ fun TranslatorScreen(
                 targetLanguage = currentTarget,
                 tone = tone,
                 isBanglaToTarget = currentSource == TargetLanguage.BANGLA,
-                sourceLanguage = currentSource
+                sourceLanguage = currentSource,
+                isClassicBanglaLayout = useClassicBanglaLayout
             )
             result = res
             isTranslating = false
@@ -227,10 +241,16 @@ fun TranslatorScreen(
         }
     }
 
+    val voiceController = rememberVoiceDictationController(context) { spoken ->
+        text = spoken
+        performTranslation()
+    }
+
     LaunchedEffect(Unit) {
         FeedbackRepository.init(context)
         TranslationHistoryRepository.init(context)
         UserPersonaRepository.init(context)
+        OfflinePackRepository.init(context)
         if (prefill == null) {
             performTranslation()
         }
@@ -510,6 +530,102 @@ fun TranslatorScreen(
                             Text(
                                 text = if (useClassicBanglaLayout) "Classic Bangla" else "Universal Any⇄Any",
                                 color = if (useClassicBanglaLayout) TealDark else Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Split Dual-Mic Conversation Mode Pill
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showDualMicSheet = true }
+                            .testTag("open_dual_mic_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.RecordVoiceOver,
+                                contentDescription = "Open split conversation mode",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Converse",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Offline Language Packs Pill
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showOfflinePacksSheet = true }
+                            .testTag("open_offline_packs_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DownloadForOffline,
+                                contentDescription = "Manage offline language packs",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Offline ($downloadedPacksCount)",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // What's New & Roadmap Pill
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showRoadmapSheet = true }
+                            .testTag("open_roadmap_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = "What's new and feature roadmap",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "What's New",
+                                color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -959,12 +1075,8 @@ fun TranslatorScreen(
                         }
                     }
 
-                    // Quick-Switch Language Pills (minimum 48dp touch area & generous 10dp spacing)
-                    val chipLanguages = if (useClassicBanglaLayout) {
-                        TargetLanguage.quickLanguages.filter { it != TargetLanguage.BANGLA }
-                    } else {
-                        TargetLanguage.quickLanguages
-                    }
+                    // Quick-Switch Language Pills (prioritized internally by target segment preferences)
+                    val chipLanguages = StpStrategyRepository.recommendedQuickLanguages(useClassicBanglaLayout)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1116,7 +1228,72 @@ fun TranslatorScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Ergonomic Thumb-Zone Composer Action Row (Listen, Samples, Paste, Clear — >=48dp touch targets & 10dp spacing)
+                    AnimatedVisibility(visible = voiceController.isListening) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = themePrimary.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, themePrimary.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                                .testTag("voice_listening_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (voiceController.partialTranscript.isNotBlank()) {
+                                        "Listening: “${voiceController.partialTranscript}”"
+                                    } else {
+                                        "Listening… Speak clearly now"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = themeDark,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { voiceController.stopListening() },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Text("Stop", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+
+                    voiceController.errorMessage?.let { voiceErr ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "$voiceErr You can type, paste, or pick a sample below.",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { voiceController.clearError() },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Dismiss voice notice")
+                                }
+                            }
+                        }
+                    }
+
+                    // Ergonomic Thumb-Zone Composer Action Row (Voice, Listen, Samples, Paste, Clear — >=48dp touch targets & 10dp spacing)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1124,6 +1301,51 @@ fun TranslatorScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Voice Speech-to-Text Input Pill
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (voiceController.isListening) MaterialTheme.colorScheme.error else themePrimary.copy(alpha = 0.14f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (voiceController.isListening) MaterialTheme.colorScheme.error else themePrimary.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (voiceController.isListening) {
+                                        voiceController.stopListening()
+                                    } else {
+                                        val voiceLang = if (sourceLanguage == TargetLanguage.AUTO_DETECT) {
+                                            TargetLanguage.BANGLA
+                                        } else {
+                                            sourceLanguage
+                                        }
+                                        voiceController.startListening(voiceLang)
+                                    }
+                                }
+                                .testTag("voice_dictation_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (voiceController.isListening) Icons.Default.Stop else Icons.Default.Mic,
+                                    contentDescription = if (voiceController.isListening) "Stop voice input" else "Speak to translate",
+                                    tint = if (voiceController.isListening) Color.White else themePrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (voiceController.isListening) "Stop Mic" else "Voice",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (voiceController.isListening) Color.White else themePrimary
+                                )
+                            }
+                        }
                         if (text.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -2157,6 +2379,30 @@ fun TranslatorScreen(
                                 )
                             }
 
+                            OutlinedButton(
+                                onClick = { showRoadmapSheet = true },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, themePrimary.copy(alpha = 0.55f)),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("open_roadmap_from_welcome_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = themeDark,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "What's New",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = themeDark
+                                )
+                            }
+
                             TextButton(
                                 onClick = {
                                     showWelcomeOverviewCard = false
@@ -2284,6 +2530,38 @@ fun TranslatorScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showDualMicSheet = true },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, themePrimary.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("overview_converse_btn")
+                            ) {
+                                Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(15.dp), tint = themeDark)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Split Talk", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = themeDark, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { showRoadmapSheet = true },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, themePrimary.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("overview_roadmap_btn")
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp), tint = themeDark)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("What's New", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = themeDark, maxLines = 1)
                             }
                         }
                     }
@@ -2583,6 +2861,10 @@ fun TranslatorScreen(
                 onOpenPersonas = {
                     showAppGuideSheet = false
                     showUserPersonasSheet = true
+                },
+                onOpenRoadmap = {
+                    showAppGuideSheet = false
+                    showRoadmapSheet = true
                 }
             )
         }
@@ -2614,6 +2896,44 @@ fun TranslatorScreen(
                     tone = persona.sampleTone
                     text = persona.samplePhrase
                     performTranslation()
+                }
+            )
+        }
+
+        // Split Conversation Dual-Mic Interpreter Sheet
+        if (showDualMicSheet) {
+            DualMicConversationSheet(
+                initialSpeakerALang = if (targetLanguage == TargetLanguage.AUTO_DETECT) TargetLanguage.ENGLISH_US else targetLanguage,
+                initialSpeakerBLang = if (sourceLanguage == TargetLanguage.AUTO_DETECT) TargetLanguage.BANGLA else sourceLanguage,
+                onSpeakTranslation = { spokenOut, lang -> speakText(spokenOut, lang) },
+                onDismiss = { showDualMicSheet = false }
+            )
+        }
+
+        // Offline Downloadable Language Packs Manager Sheet
+        if (showOfflinePacksSheet) {
+            OfflinePacksBottomSheet(
+                onDismiss = { showOfflinePacksSheet = false }
+            )
+        }
+
+        // What's New & Capability Roadmap Sheet
+        if (showRoadmapSheet) {
+            CapabilityRoadmapBottomSheet(
+                onDismiss = { showRoadmapSheet = false },
+                onTriggerCapability = { target ->
+                    when (target) {
+                        RoadmapActionTarget.VOICE_INPUT -> {
+                            coroutineScope.launch { mainScrollState.animateScrollTo(0) }
+                            val voiceLang = if (sourceLanguage == TargetLanguage.AUTO_DETECT) TargetLanguage.BANGLA else sourceLanguage
+                            voiceController.startListening(voiceLang)
+                        }
+                        RoadmapActionTarget.DUAL_MIC_CONVERSATION -> showDualMicSheet = true
+                        RoadmapActionTarget.VOCAB_FLASHCARDS -> onOpenVocabFlashcards()
+                        RoadmapActionTarget.OFFLINE_PACKS -> showOfflinePacksSheet = true
+                        RoadmapActionTarget.TRANSLATOR_TONE -> coroutineScope.launch { mainScrollState.animateScrollTo(0) }
+                        RoadmapActionTarget.SPOKEN_GUIDE -> onNavigateToTab(AppTab.GUIDE)
+                    }
                 }
             )
         }

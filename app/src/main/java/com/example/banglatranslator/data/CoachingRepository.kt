@@ -6,6 +6,9 @@ import com.example.banglatranslator.model.LearningMetric
 
 object CoachingRepository {
 
+    internal val isCoreTranslationAlwaysFree: Boolean
+        get() = StpStrategyRepository.CORE_TRANSLATION_ALWAYS_FREE
+
     val tiers: List<CoachingTier> = listOf(
         CoachingTier(
             id = "free",
