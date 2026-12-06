@@ -16,7 +16,8 @@ data class TranslationHistoryItem(
     val isGeminiPowered: Boolean = true,
     val literalMeaning: String = "",
     val pronunciation: String? = null,
-    val isBanglaToTarget: Boolean = true
+    val isBanglaToTarget: Boolean = true,
+    val engineVersion: String? = null
 ) {
     fun resolvedSourceLanguage(): TargetLanguage {
         return TargetLanguage.fromCodeOrName(sourceLangCode)

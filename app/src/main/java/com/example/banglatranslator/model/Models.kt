@@ -19,7 +19,8 @@ data class TranslationResult(
     val isGeminiPowered: Boolean = false,
     val detectedDialect: String? = null,
     val detectedSourceLanguage: String? = null,
-    val isBanglaToTarget: Boolean = true
+    val isBanglaToTarget: Boolean = true,
+    val engineVersion: String? = null
 )
 
 data class PhrasebookEntry(

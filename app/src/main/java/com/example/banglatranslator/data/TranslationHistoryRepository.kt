@@ -106,7 +106,8 @@ object TranslationHistoryRepository {
                         isGeminiPowered = obj.optBoolean("isGeminiPowered", true),
                         literalMeaning = obj.optString("literalMeaning", ""),
                         pronunciation = if (obj.has("pronunciation") && !obj.isNull("pronunciation")) obj.optString("pronunciation") else null,
-                        isBanglaToTarget = isBnToTarget
+                        isBanglaToTarget = isBnToTarget,
+                        engineVersion = if (obj.has("engineVersion") && !obj.isNull("engineVersion")) obj.optString("engineVersion") else null
                     )
                 )
             }
@@ -136,6 +137,7 @@ object TranslationHistoryRepository {
                     put("literalMeaning", item.literalMeaning)
                     put("pronunciation", item.pronunciation)
                     put("isBanglaToTarget", item.isBanglaToTarget)
+                    put("engineVersion", item.engineVersion)
                 }
                 jsonArray.put(obj)
             }
@@ -161,7 +163,9 @@ object TranslationHistoryRepository {
                     translatedText = item.translatedText,
                     timestamp = System.currentTimeMillis(),
                     detectedDialect = item.detectedDialect ?: first.detectedDialect,
-                    literalMeaning = item.literalMeaning.ifBlank { first.literalMeaning }
+                    literalMeaning = item.literalMeaning.ifBlank { first.literalMeaning },
+                    isGeminiPowered = item.isGeminiPowered,
+                    engineVersion = item.engineVersion ?: first.engineVersion
                 )
                 _history.value = current
                 saveHistoryToPrefs(current)

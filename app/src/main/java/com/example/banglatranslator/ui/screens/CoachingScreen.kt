@@ -25,9 +25,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.CoachingRepository
+import com.example.banglatranslator.data.ServiceCharacteristicsRepository
 import com.example.banglatranslator.model.CoachProfile
 import com.example.banglatranslator.model.CoachingTier
 import com.example.banglatranslator.model.CurrencyRegion
+import com.example.banglatranslator.ui.components.ActiveSessionPrepBannerCard
+import com.example.banglatranslator.ui.components.CoachStandardsBannerCard
+import com.example.banglatranslator.ui.components.CoachStandardsSheet
+import com.example.banglatranslator.ui.components.SessionPrepBookingSheet
 import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
@@ -41,6 +46,12 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
     var currentActiveTierId by remember { mutableStateOf("free") }
     var selectedCoachForBooking by remember { mutableStateOf<CoachProfile?>(null) }
     var showPlanConfirmationDialog by remember { mutableStateOf<CoachingTier?>(null) }
+    var showCoachStandardsSheet by remember { mutableStateOf(false) }
+    val lastSavedPrep by ServiceCharacteristicsRepository.lastSavedBooking.collectAsState()
+
+    LaunchedEffect(Unit) {
+        ServiceCharacteristicsRepository.init(context)
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Top Sub-Tabs for Pricing vs Mentors & Progress
@@ -146,7 +157,7 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "“Sell progress, not unlimited human time.”",
+                                text = "“Free core translation, structured progress when you want it.”",
                                 color = Color.White.copy(alpha = 0.8f),
                                 fontSize = 11.sp,
                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
@@ -502,6 +513,16 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                 }
             }
 
+            // Verified Platform Coach Standards (Eliminating Provider & Dialect Variability)
+            CoachStandardsBannerCard(
+                onOpenFullRubric = { showCoachStandardsSheet = true }
+            )
+
+            // Latest Co-Created 1:1 Session Prep Brief (if scheduled)
+            lastSavedPrep?.let { record ->
+                ActiveSessionPrepBannerCard(record = record)
+            }
+
             // Section: Need Private Practice? (1:1 Conversation & Specialist Sessions)
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -733,57 +754,27 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
         )
     }
 
-    // 1:1 Coach Booking Confirmation Dialog
+    // 1:1 Coach Co-Creation Prep & Booking Sheet
     selectedCoachForBooking?.let { coach ->
-        val rate = if (selectedRegion == CurrencyRegion.BANGLADESH) "৳${coach.bdtHourly}" else "$${coach.usdHourly}"
-        AlertDialog(
-            onDismissRequest = { selectedCoachForBooking = null },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Event,
-                    contentDescription = null,
-                    tint = TealPrimary,
-                    modifier = Modifier.size(28.dp)
-                )
+        SessionPrepBookingSheet(
+            coach = coach,
+            selectedRegion = selectedRegion,
+            onConfirmBooking = { record ->
+                ServiceCharacteristicsRepository.saveSessionPrepBooking(record)
+                selectedCoachForBooking = null
+                Toast.makeText(
+                    context,
+                    "1:1 session & prep sent to ${coach.name}!",
+                    Toast.LENGTH_LONG
+                ).show()
             },
-            title = {
-                Text(text = "Book Session with ${coach.name}")
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Rate: $rate per 50-minute private session",
-                        fontWeight = FontWeight.Bold,
-                        color = TealPrimary
-                    )
-                    Text(
-                        text = "Specialty: ${coach.specialty}",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "1:1 conversation and specialist sessions are conducted privately via video. Your coach will review your recent translations and speaking goals.",
-                        fontSize = 13.sp
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        selectedCoachForBooking = null
-                        Toast.makeText(context, "Session request sent to ${coach.name}!", Toast.LENGTH_LONG).show()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
-                ) {
-                    Text("Schedule Session")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { selectedCoachForBooking = null }) {
-                    Text("Close")
-                }
-            }
+            onDismiss = { selectedCoachForBooking = null }
+        )
+    }
+
+    if (showCoachStandardsSheet) {
+        CoachStandardsSheet(
+            onDismiss = { showCoachStandardsSheet = false }
         )
     }
 }

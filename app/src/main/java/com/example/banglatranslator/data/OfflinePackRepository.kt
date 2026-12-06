@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.banglatranslator.model.OfflineLanguagePack
 import com.example.banglatranslator.model.OfflinePackPhrase
+import com.example.banglatranslator.model.RegionalDialectPack
+import com.example.banglatranslator.model.RegionalDialectPhrase
 import com.example.banglatranslator.model.TargetLanguage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +22,7 @@ object OfflinePackRepository {
 
     private const val PREFS_NAME = "offline_packs_prefs"
     private const val KEY_INSTALLED_CODES = "installed_pack_codes_json"
+    private const val KEY_INSTALLED_REGIONAL = "installed_regional_pack_ids_json"
 
     private var prefs: SharedPreferences? = null
 
@@ -185,15 +188,97 @@ object OfflinePackRepository {
         )
     )
 
+    private val curatedRegionalPacks: List<RegionalDialectPack> = listOf(
+        RegionalDialectPack(
+            id = "regional_sylheti",
+            regionTitle = "Sylheti & Northeast Spoken",
+            flagBadge = "🌿",
+            version = "v1.4",
+            sizeLabel = "6.8 MB",
+            phraseCount = 420,
+            summary = "Warm everyday Sylheti expressions, market phrases, and family greetings.",
+            samplePhrases = listOf(
+                RegionalDialectPhrase(
+                    english = "How are you doing, is everything well?",
+                    dialectPhrase = "কিতা খবর, ভালা নি?",
+                    standardBangla = "কী খবর, ভালো আছেন তো?",
+                    phonetic = "Kita khobor, bhala ni?",
+                    contextNote = "Friendly Sylheti opener with family or locals"
+                ),
+                RegionalDialectPhrase(
+                    english = "I am heading to the market right now.",
+                    dialectPhrase = "আমি এখুন বাজারো যাইরাম।",
+                    standardBangla = "আমি এখন বাজারে যাচ্ছি।",
+                    phonetic = "Ami ekhun bazaro jairam.",
+                    contextNote = "Everyday Sylheti verb ending (-ram)"
+                )
+            )
+        ),
+        RegionalDialectPack(
+            id = "regional_chattogram",
+            regionTitle = "Chattogram Everyday",
+            flagBadge = "⛵",
+            version = "v1.3",
+            sizeLabel = "6.4 MB",
+            phraseCount = 390,
+            summary = "Coastal Chattogram spoken cadence, transit requests, and polite greetings.",
+            samplePhrases = listOf(
+                RegionalDialectPhrase(
+                    english = "How are you doing today?",
+                    dialectPhrase = "অঁনে কিবা আছন?",
+                    standardBangla = "আপনি কেমন আছেন?",
+                    phonetic = "One kiba achon?",
+                    contextNote = "Respectful Chattogram greeting"
+                ),
+                RegionalDialectPhrase(
+                    english = "Please wait a moment right here.",
+                    dialectPhrase = "এক্কানা ইয়াত থাইয়োন।",
+                    standardBangla = "একটু এখানে অপেক্ষা করুন।",
+                    phonetic = "Ekkana iyat thaiyon.",
+                    contextNote = "Quick stop or waiting request"
+                )
+            )
+        ),
+        RegionalDialectPack(
+            id = "regional_kolkata",
+            regionTitle = "Kolkata Literary & Colloquial",
+            flagBadge = "📚",
+            version = "v1.5",
+            sizeLabel = "7.2 MB",
+            phraseCount = 460,
+            summary = "West Bengal everyday expressions, tea-house idioms, and formal correspondence.",
+            samplePhrases = listOf(
+                RegionalDialectPhrase(
+                    english = "Excuse me, could you make a little room?",
+                    dialectPhrase = "দাদা, একটু সরে বসবেন?",
+                    standardBangla = "ভাই, একটু জায়গা দেবেন?",
+                    phonetic = "Dada, ektu shore boshben?",
+                    contextNote = "Classic Kolkata metro / tram etiquette"
+                ),
+                RegionalDialectPhrase(
+                    english = "That turned out genuinely wonderful!",
+                    dialectPhrase = "সত্যিই ভারী চমৎকার হয়েছে!",
+                    standardBangla = "সত্যিই খুব সুন্দর হয়েছে!",
+                    phonetic = "Shotti-i bhari chomotkar hoyeche!",
+                    contextNote = "Expressive West Bengal praise"
+                )
+            )
+        )
+    )
+
     private val _packs = MutableStateFlow(
         curatedPacks.map { it.copy(isDownloaded = it.language.code in defaultInstalledCodes) }
     )
     val packs: StateFlow<List<OfflineLanguagePack>> = _packs.asStateFlow()
 
+    private val _regionalPacks = MutableStateFlow(curatedRegionalPacks)
+    val regionalPacks: StateFlow<List<RegionalDialectPack>> = _regionalPacks.asStateFlow()
+
     fun init(context: Context) {
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             loadInstalledCodes()
+            loadInstalledRegionalIds()
         }
     }
 
@@ -222,10 +307,66 @@ object OfflinePackRepository {
         }
     }
 
+    private fun loadInstalledRegionalIds() {
+        val raw = prefs?.getString(KEY_INSTALLED_REGIONAL, null)
+        val installed = if (raw.isNullOrBlank()) {
+            emptySet()
+        } else {
+            try {
+                val arr = JSONArray(raw)
+                buildSet {
+                    for (i in 0 until arr.length()) {
+                        add(arr.getString(i))
+                    }
+                }
+            } catch (_: Exception) {
+                emptySet()
+            }
+        }
+        _regionalPacks.value = curatedRegionalPacks.map { pack ->
+            pack.copy(
+                isDownloaded = pack.id in installed,
+                isInstalling = false,
+                installProgress = if (pack.id in installed) 1f else 0f
+            )
+        }
+    }
+
     private fun saveInstalledCodes() {
         val arr = JSONArray()
         _packs.value.filter { it.isDownloaded }.forEach { arr.put(it.language.code) }
         prefs?.edit()?.putString(KEY_INSTALLED_CODES, arr.toString())?.apply()
+    }
+
+    private fun saveInstalledRegionalIds() {
+        val arr = JSONArray()
+        _regionalPacks.value.filter { it.isDownloaded }.forEach { arr.put(it.id) }
+        prefs?.edit()?.putString(KEY_INSTALLED_REGIONAL, arr.toString())?.apply()
+    }
+
+    suspend fun installRegionalPack(packId: String) {
+        val current = _regionalPacks.value.firstOrNull { it.id == packId } ?: return
+        if (current.isDownloaded || current.isInstalling) return
+
+        for (step in 1..4) {
+            val progress = step * 0.25f
+            _regionalPacks.value = _regionalPacks.value.map {
+                if (it.id == packId) it.copy(isInstalling = true, installProgress = progress) else it
+            }
+            delay(130)
+        }
+
+        _regionalPacks.value = _regionalPacks.value.map {
+            if (it.id == packId) it.copy(isDownloaded = true, isInstalling = false, installProgress = 1f) else it
+        }
+        saveInstalledRegionalIds()
+    }
+
+    fun removeRegionalPack(packId: String) {
+        _regionalPacks.value = _regionalPacks.value.map {
+            if (it.id == packId) it.copy(isDownloaded = false, isInstalling = false, installProgress = 0f) else it
+        }
+        saveInstalledRegionalIds()
     }
 
     fun isPackInstalled(language: TargetLanguage): Boolean {

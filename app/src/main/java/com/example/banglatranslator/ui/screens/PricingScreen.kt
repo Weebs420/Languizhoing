@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,11 +22,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.CoachingRepository
+import com.example.banglatranslator.data.ConsumerClassificationRepository
 import com.example.banglatranslator.model.CoachingTier
 import com.example.banglatranslator.model.CurrencyRegion
+import com.example.banglatranslator.ui.components.SampleLessonPreviewSheet
+import com.example.banglatranslator.ui.components.SampleLessonPreviewTriggerCard
 import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
@@ -39,12 +44,19 @@ fun PricingScreen(
     var selectedRegion by remember { mutableStateOf(CurrencyRegion.BANGLADESH) }
     var activeTierId by remember { mutableStateOf("free") }
     var selectedPlanDialog by remember { mutableStateOf<CoachingTier?>(null) }
+    var selectedGoalId by remember { mutableStateOf(ConsumerClassificationRepository.coachingGoals.first().id) }
+    var showSampleLessonSheet by remember { mutableStateOf(false) }
 
-    // Primary subscription tiers (Free, Learner, Coach, Pro) plus Premium
+    // Full 8-tier coaching spectrum (Free, 7-Day Pass, Learner, Coach, Career Sprint, Pro, Premium, Executive & Team)
     val tiers = remember {
-        CoachingRepository.tiers.filter {
-            it.id in listOf("free", "learner", "coach", "pro", "premium")
-        }
+        CoachingRepository.tiers
+    }
+    val selectedGoal = remember(selectedGoalId) {
+        ConsumerClassificationRepository.coachingGoals.firstOrNull { it.id == selectedGoalId }
+            ?: ConsumerClassificationRepository.coachingGoals.first()
+    }
+    val matchedRecommendedTier = remember(selectedGoal, tiers) {
+        tiers.firstOrNull { it.id == selectedGoal.recommendedTierId } ?: tiers.first()
     }
 
     Column(
@@ -202,6 +214,247 @@ fun PricingScreen(
                 }
             }
 
+            // Try-Before-You-Buy Interactive Sample Lesson Preview
+            SampleLessonPreviewTriggerCard(
+                onOpenPreview = { showSampleLessonSheet = true }
+            )
+
+            // Interactive Goal Fit Finder & Plan Comparison Matrix (Shopping Comparison)
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shopping_plan_comparison_card"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = CardDefaults.outlinedCardBorder()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CompareArrows,
+                            contentDescription = null,
+                            tint = TealPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "COMPARE PLANS & FIND YOUR FIT",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                letterSpacing = 0.6.sp
+                            )
+                            Text(
+                                text = "Pick your main study goal to compare tiers side-by-side",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ConsumerClassificationRepository.coachingGoals.forEach { goal ->
+                            val isSelected = selectedGoalId == goal.id
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) TealPrimary else MaterialTheme.colorScheme.surfaceVariant,
+                                border = if (isSelected) BorderStroke(1.dp, TealDark) else null,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { selectedGoalId = goal.id }
+                                    .testTag("goal_chip_${goal.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = goal.label,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = goal.subtitle,
+                                        fontSize = 10.sp,
+                                        color = if (isSelected) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Recommended tier summary for selected goal
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Best Match: ${matchedRecommendedTier.name}",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TealDark
+                                )
+                                val recSymbol = if (selectedRegion == CurrencyRegion.BANGLADESH) "৳" else "$"
+                                val recPrice = if (selectedRegion == CurrencyRegion.BANGLADESH) {
+                                    matchedRecommendedTier.bdtPrice
+                                } else {
+                                    matchedRecommendedTier.usdPrice
+                                }
+                                Text(
+                                    text = "$recSymbol$recPrice ${matchedRecommendedTier.period}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TealPrimary
+                                )
+                            }
+                            Text(
+                                text = selectedGoal.whyBestFit,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = {
+                                    selectedPlanDialog = matchedRecommendedTier
+                                    onPlanSelected(matchedRecommendedTier)
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("select_recommended_tier_btn")
+                            ) {
+                                Text(
+                                    text = if (matchedRecommendedTier.isFree) {
+                                        "Keep Free Translation"
+                                    } else {
+                                        "Choose ${matchedRecommendedTier.name}"
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                    // Side-by-side Compact Comparison Matrix centered on selected goal's spectrum
+                    val recId = selectedGoal.recommendedTierId
+                    val comparisonColumns = remember(recId) {
+                        when (recId) {
+                            "free", "student_pass", "learner" -> listOf(
+                                "free" to "Free",
+                                "student_pass" to "7-Day",
+                                "learner" to "Learn",
+                                "coach" to "Coach"
+                            )
+                            "coach", "career_sprint", "pro" -> listOf(
+                                "learner" to "Learn",
+                                "coach" to "Coach",
+                                "career_sprint" to "Sprint",
+                                "pro" to "Pro"
+                            )
+                            else -> listOf(
+                                "career_sprint" to "Sprint",
+                                "pro" to "Pro",
+                                "premium" to "Prem",
+                                "executive_team" to "Team"
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Feature",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1.35f)
+                        )
+                        comparisonColumns.forEach { (id, label) ->
+                            val isHighlight = id == recId
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isHighlight) TealPrimary.copy(alpha = 0.14f) else Color.Transparent,
+                                modifier = Modifier.weight(0.66f)
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isHighlight) TealDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    ConsumerClassificationRepository.planComparisonRows.forEach { row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = row.feature,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1.35f)
+                            )
+                            comparisonColumns.forEach { (id, _) ->
+                                val isHighlight = id == recId
+                                Text(
+                                    text = row.valueForTier(id),
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isHighlight) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isHighlight) TealDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .weight(0.66f)
+                                        .background(
+                                            if (isHighlight) TealPrimary.copy(alpha = 0.08f) else Color.Transparent,
+                                            RoundedCornerShape(4.dp)
+                                        )
+                                        .padding(vertical = 3.dp, horizontal = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Subheader
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -225,6 +478,7 @@ fun PricingScreen(
             // Subscription Plan Tiers
             tiers.forEach { tier ->
                 val isActive = activeTierId == tier.id
+                val isGoalMatch = selectedGoal.recommendedTierId == tier.id
                 val priceSymbol = if (selectedRegion == CurrencyRegion.BANGLADESH) "৳" else "$"
                 val priceText = if (selectedRegion == CurrencyRegion.BANGLADESH) tier.bdtPrice else tier.usdPrice
 
@@ -306,6 +560,19 @@ fun PricingScreen(
                                         ) {
                                             Text(
                                                 text = "ACTIVE",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = TealDark,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    } else if (isGoalMatch) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = TealPrimary.copy(alpha = 0.14f)
+                                        ) {
+                                            Text(
+                                                text = "GOAL FIT",
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = TealDark,
@@ -617,6 +884,19 @@ fun PricingScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    if (showSampleLessonSheet) {
+        SampleLessonPreviewSheet(
+            onSelectRecommendedPlan = { recTierId ->
+                val recTier = tiers.firstOrNull { it.id == recTierId }
+                if (recTier != null) {
+                    selectedPlanDialog = recTier
+                    onPlanSelected(recTier)
+                }
+            },
+            onDismiss = { showSampleLessonSheet = false }
         )
     }
 }

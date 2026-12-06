@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Bangla Translator"
+rootProject.name = "Bhasha AI"
 include(":app")

@@ -425,7 +425,8 @@ object TranslationEngine {
                 isGeminiPowered = false,
                 detectedDialect = "${targetLanguage.displayName} (${tone.label})",
                 detectedSourceLanguage = detectedName,
-                isBanglaToTarget = effectiveSource == TargetLanguage.BANGLA
+                isBanglaToTarget = effectiveSource == TargetLanguage.BANGLA,
+                engineVersion = "Local Core v1.0"
             )
         }
 
@@ -446,8 +447,37 @@ object TranslationEngine {
                 isGeminiPowered = false,
                 detectedDialect = "Offline Pack (${targetLanguage.displayName} · ${tone.label})",
                 detectedSourceLanguage = detectedName,
-                isBanglaToTarget = effectiveSource == TargetLanguage.BANGLA
+                isBanglaToTarget = effectiveSource == TargetLanguage.BANGLA,
+                engineVersion = "Offline Pack v2.1"
             )
+        }
+
+        ConsumerClassificationRepository.urgentPhrases.firstOrNull { urgent ->
+            trimmed.equals(urgent.englishPhrase, ignoreCase = true) ||
+                trimmed.equals(urgent.banglaPhrase, ignoreCase = true)
+        }?.let { urgentMatch ->
+            if (targetLanguage == TargetLanguage.BANGLA || targetLanguage == TargetLanguage.ENGLISH_US || targetLanguage == TargetLanguage.ENGLISH_UK) {
+                val outText = if (targetLanguage == TargetLanguage.BANGLA) urgentMatch.banglaPhrase else urgentMatch.englishPhrase
+                val phonText = if (targetLanguage == TargetLanguage.BANGLA) urgentMatch.phonetic else null
+                return TranslationResult(
+                    originalBangla = trimmed,
+                    translation = outText,
+                    literal = "${effectiveSource.displayName} → ${targetLanguage.displayName} (Urgent clarity phrase)",
+                    sourceLanguage = effectiveSource,
+                    targetLanguage = targetLanguage,
+                    tone = Tone.FORMAL,
+                    pronunciation = phonText,
+                    notes = listOf(
+                        urgentMatch.contextNote,
+                        "High-clarity formal wording suitable for clinics, transit staff, and counter displays."
+                    ),
+                    isGeminiPowered = false,
+                    detectedDialect = "High-Clarity (${targetLanguage.displayName})",
+                    detectedSourceLanguage = detectedName,
+                    isBanglaToTarget = effectiveSource == TargetLanguage.BANGLA,
+                    engineVersion = "Offline Urgent v2.0"
+                )
+            }
         }
 
         if (targetLanguage == TargetLanguage.BANGLA) {
@@ -497,7 +527,8 @@ object TranslationEngine {
                 isGeminiPowered = false,
                 detectedDialect = "Colloquial Spoken Bangla",
                 detectedSourceLanguage = detectedName,
-                isBanglaToTarget = true
+                isBanglaToTarget = true,
+                engineVersion = "Offline Dictionary v2.1"
             )
         }
 
@@ -586,7 +617,8 @@ object TranslationEngine {
             isGeminiPowered = false,
             detectedDialect = "Spoken Modern Bangla",
             detectedSourceLanguage = detectedSourceLanguage,
-            isBanglaToTarget = true
+            isBanglaToTarget = true,
+            engineVersion = "Local Heuristic v1.4"
         )
     }
 
@@ -743,7 +775,8 @@ object TranslationEngine {
                     Tone.FORMAL -> "Polite Bangla (আপনি / Formal)"
                 },
                 detectedSourceLanguage = detectedSourceLanguage,
-                isBanglaToTarget = false
+                isBanglaToTarget = false,
+                engineVersion = "Offline Dictionary v2.1"
             )
         }
 
@@ -766,7 +799,8 @@ object TranslationEngine {
                 isGeminiPowered = false,
                 detectedDialect = "Standard Bangla Vocabulary",
                 detectedSourceLanguage = detectedSourceLanguage,
-                isBanglaToTarget = false
+                isBanglaToTarget = false,
+                engineVersion = "Offline Dictionary v2.1"
             )
         }
 
@@ -877,7 +911,8 @@ object TranslationEngine {
                     Tone.FORMAL -> "Polite Bangla (আপনি / Formal)"
                 },
                 detectedSourceLanguage = detectedSourceLanguage,
-                isBanglaToTarget = false
+                isBanglaToTarget = false,
+                engineVersion = "Offline Dictionary v2.1"
             )
         }
 
@@ -904,7 +939,8 @@ object TranslationEngine {
             isGeminiPowered = false,
             detectedDialect = "Spoken Bangla (${tone.label})",
             detectedSourceLanguage = detectedSourceLanguage,
-            isBanglaToTarget = false
+            isBanglaToTarget = false,
+            engineVersion = "Local Heuristic v1.4"
         )
     }
 
@@ -1051,7 +1087,8 @@ object TranslationEngine {
                 isGeminiPowered = false,
                 detectedDialect = "${sourceLanguage.displayName} → ${targetLanguage.displayName}",
                 detectedSourceLanguage = detectedSourceLanguage,
-                isBanglaToTarget = false
+                isBanglaToTarget = false,
+                engineVersion = "Offline Dictionary v2.1"
             )
         }
 
@@ -1089,7 +1126,8 @@ object TranslationEngine {
                 isGeminiPowered = false,
                 detectedDialect = "${sourceLanguage.displayName} (${tone.label})",
                 detectedSourceLanguage = detectedSourceLanguage,
-                isBanglaToTarget = false
+                isBanglaToTarget = false,
+                engineVersion = "Offline Dictionary v2.1"
             )
         }
 
@@ -1106,7 +1144,8 @@ object TranslationEngine {
             isGeminiPowered = false,
             detectedDialect = "${sourceLanguage.displayName} → ${targetLanguage.displayName}",
             detectedSourceLanguage = detectedSourceLanguage,
-            isBanglaToTarget = false
+            isBanglaToTarget = false,
+            engineVersion = "Local Heuristic v1.4"
         )
     }
 }

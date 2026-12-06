@@ -1,6 +1,6 @@
 {
-  "name": "Bangla Translator",
-  "description": "Bangla to American English translator with natural idioms, slang tone selection, phrasebook, Oxford vocabulary, and bilingual news.",
+  "name": "Bhasha AI",
+  "description": "Bhasha AI — Bangla & Global AI Translator with natural idioms, slang tone control, offline starter packs, SM-2 vocabulary, and spoken coaching.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

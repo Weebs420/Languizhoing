@@ -28,11 +28,14 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OfflinePacksBottomSheet(
+    onUseRegionalPhrase: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val packs by OfflinePackRepository.packs.collectAsState()
+    val regionalPacks by OfflinePackRepository.regionalPacks.collectAsState()
     val coroutineScope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
+    var selectedPackTab by remember { mutableStateOf(0) } // 0 = Global Languages, 1 = Regional Bangla
 
     val filteredPacks = remember(packs, searchQuery) {
         if (searchQuery.isBlank()) packs
@@ -44,7 +47,23 @@ fun OfflinePacksBottomSheet(
             }
         }
     }
-    val downloadedCount = remember(packs) { packs.count { it.isDownloaded } }
+    val filteredRegionalPacks = remember(regionalPacks, searchQuery) {
+        if (searchQuery.isBlank()) regionalPacks
+        else {
+            val q = searchQuery.trim().lowercase()
+            regionalPacks.filter {
+                it.regionTitle.lowercase().contains(q) ||
+                    it.summary.lowercase().contains(q) ||
+                    it.samplePhrases.any { p ->
+                        p.english.lowercase().contains(q) || p.dialectPhrase.lowercase().contains(q)
+                    }
+            }
+        }
+    }
+    val downloadedCount = remember(packs, regionalPacks) {
+        packs.count { it.isDownloaded } + regionalPacks.count { it.isDownloaded }
+    }
+    val totalCount = packs.size + regionalPacks.size
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -76,7 +95,7 @@ fun OfflinePacksBottomSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "OFFLINE LANGUAGE PACKS · $downloadedCount/${packs.size} READY",
+                            text = "OFFLINE LANGUAGE PACKS · $downloadedCount/$totalCount READY",
                             color = Color.White.copy(alpha = 0.85f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -132,11 +151,228 @@ fun OfflinePacksBottomSheet(
                     .testTag("offline_packs_search")
             )
 
+            // Global vs Regional Bangla Packs Switcher (>=48dp touch targets)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilterChip(
+                    selected = selectedPackTab == 0,
+                    onClick = { selectedPackTab = 0 },
+                    label = { Text("Global (${packs.size})", fontWeight = FontWeight.Bold) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = TealPrimary,
+                        selectedLabelColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("offline_tab_global")
+                )
+                FilterChip(
+                    selected = selectedPackTab == 1,
+                    onClick = { selectedPackTab = 1 },
+                    label = { Text("Regional Bangla (${regionalPacks.size})", fontWeight = FontWeight.Bold) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = TealPrimary,
+                        selectedLabelColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("offline_tab_regional")
+                )
+            }
+
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
+                if (selectedPackTab == 1) {
+                    items(filteredRegionalPacks, key = { it.id }) { regPack ->
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (regPack.isDownloaded) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                }
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                if (regPack.isDownloaded) TealPrimary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("regional_pack_${regPack.id}")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(text = regPack.flagBadge, fontSize = 22.sp)
+                                        Column {
+                                            Text(
+                                                text = regPack.regionTitle,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "${regPack.phraseCount} phrases · ${regPack.sizeLabel} · ${regPack.version}",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+
+                                    when {
+                                        regPack.isInstalling -> {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = TealPrimary.copy(alpha = 0.14f),
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "${(regPack.installProgress * 100).toInt()}%",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = TealDark
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        regPack.isDownloaded -> {
+                                            OutlinedButton(
+                                                onClick = { OfflinePackRepository.removeRegionalPack(regPack.id) },
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("remove_${regPack.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.DeleteOutline,
+                                                    contentDescription = "Remove regional pack",
+                                                    modifier = Modifier.size(16.dp),
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "Remove",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
+                                        else -> {
+                                            Button(
+                                                onClick = {
+                                                    coroutineScope.launch {
+                                                        OfflinePackRepository.installRegionalPack(regPack.id)
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("install_${regPack.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Download,
+                                                    contentDescription = "Download regional pack",
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "Download",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text(
+                                    text = regPack.summary,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                if (regPack.isInstalling) {
+                                    LinearProgressIndicator(
+                                        progress = { regPack.installProgress },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(3.dp)),
+                                        color = TealPrimary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                }
+
+                                // Sample Regional Dialect Previews
+                                regPack.samplePhrases.forEach { sample ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = sample.dialectPhrase,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TealDark
+                                                )
+                                                Text(
+                                                    text = "${sample.english} (${sample.phonetic})",
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (onUseRegionalPhrase != null) {
+                                                TextButton(
+                                                    onClick = {
+                                                        onDismiss()
+                                                        onUseRegionalPhrase(sample.dialectPhrase)
+                                                    },
+                                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                                ) {
+                                                    Text("Try", fontWeight = FontWeight.Bold, color = TealPrimary)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
                 items(filteredPacks, key = { it.language.code }) { pack ->
                     val isCoreBundled = pack.language == TargetLanguage.BANGLA ||
                         pack.language == TargetLanguage.ENGLISH_US
@@ -299,6 +535,7 @@ fun OfflinePacksBottomSheet(
                             }
                         }
                     }
+                }
                 }
             }
 

@@ -138,6 +138,17 @@ object GeminiTranslationService {
             tone = tone,
             isClassicBanglaLayout = isClassicBanglaLayout
         )
+        val consumerSignal = ConsumerClassificationRepository.classifyConsumptionContext(
+            inputText = trimmed,
+            sourceLanguage = sourceLanguage,
+            targetLanguage = targetLanguage,
+            tone = tone
+        )
+        val combinedInternalDirectives = listOf(
+            stpDecision.promptDirectives,
+            consumerSignal.internalPromptDirective,
+            ServiceCharacteristicsRepository.getStandardizedPromptRubric()
+        ).filter { it.isNotBlank() }.joinToString("\n")
 
         val banglaHonorificInstruction = when (tone) {
             Tone.CASUAL -> "Casual friend-to-friend spoken Dhaka Bangla using তুই/তোর or casual তুমি register, natural slang, and colloquial contractions."
@@ -157,7 +168,7 @@ object GeminiTranslationService {
                 First, accurately detect the source language of the input text (including Bangla, Banglish, English, Spanish, Arabic, Hindi, Urdu, French, German, Japanese, Chinese, Korean, Portuguese, Italian, Turkish, Russian, etc.).
                 Then, $targetExtra
 
-                ${stpDecision.promptDirectives}
+                $combinedInternalDirectives
 
                 UNFILTERED & UNCENSORED TRANSLATION GUIDELINES:
                 - This app provides completely uncensored, faithful translations.
@@ -185,7 +196,7 @@ object GeminiTranslationService {
                 Apply tone register '${tone.label}' (${tone.hint}).
                 Translate cultural idioms, street slang, Gen Z slang (e.g. প্যারা, চিল, কোপ, ছ্যাঁকা), honorifics, and Banglish naturally.
 
-                ${stpDecision.promptDirectives}
+                $combinedInternalDirectives
 
                 UNFILTERED & UNCENSORED TRANSLATION GUIDELINES:
                 - This app provides completely uncensored, faithful translations.
@@ -214,7 +225,7 @@ object GeminiTranslationService {
                 Translate the following ${sourceLanguage.displayName} (${sourceLanguage.localizedName}) text into natural, idiomatic Bengali script (বাংলা).
                 Apply tone register '${tone.label}': $banglaHonorificInstruction
 
-                ${stpDecision.promptDirectives}
+                $combinedInternalDirectives
 
                 UNFILTERED & UNCENSORED TRANSLATION GUIDELINES:
                 - Preserve exact emotional intensity, idioms, and raw/street slang if present without sanitizing.
@@ -241,7 +252,7 @@ object GeminiTranslationService {
                 Translate the following ${sourceLanguage.displayName} (${sourceLanguage.localizedName}) text into natural, idiomatic ${targetLanguage.displayName} (${targetLanguage.localizedName}).
                 Apply tone register '${tone.label}' (${tone.hint}).
 
-                ${stpDecision.promptDirectives}
+                $combinedInternalDirectives
 
                 UNFILTERED & UNCENSORED TRANSLATION GUIDELINES:
                 - This app provides completely uncensored, faithful translations.
@@ -389,7 +400,8 @@ object GeminiTranslationService {
                         detectedSourceLanguage = if (sourceLanguage == TargetLanguage.AUTO_DETECT) {
                             detectedLangStr ?: resolvedSource.displayName
                         } else null,
-                        isBanglaToTarget = resolvedSource == TargetLanguage.BANGLA && targetLanguage != TargetLanguage.BANGLA
+                        isBanglaToTarget = resolvedSource == TargetLanguage.BANGLA && targetLanguage != TargetLanguage.BANGLA,
+                        engineVersion = model
                     ),
                     isClassicBanglaLayout = isClassicBanglaLayout
                 )

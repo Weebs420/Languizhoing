@@ -39,12 +39,14 @@ import com.example.banglatranslator.model.UserFeedback
 fun FeedbackDialog(
     initialSourceContext: String? = null,
     initialTranslationContext: String? = null,
+    initialCategory: FeedbackCategory = FeedbackCategory.GENERAL,
+    initialFeedbackText: String = "",
     onDismiss: () -> Unit,
     onSubmit: (UserFeedback) -> Unit
 ) {
     var rating by remember { mutableIntStateOf(5) }
-    var selectedCategory by remember { mutableStateOf(FeedbackCategory.GENERAL) }
-    var feedbackText by remember { mutableStateOf("") }
+    var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
+    var feedbackText by remember(initialFeedbackText) { mutableStateOf(initialFeedbackText) }
     var includeContext by remember { mutableStateOf(!initialTranslationContext.isNullOrBlank()) }
     var isSubmitted by remember { mutableStateOf(false) }
 

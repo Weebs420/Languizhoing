@@ -35,14 +35,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.banglatranslator.data.ConsumerClassificationRepository
 import com.example.banglatranslator.data.FeedbackRepository
 import com.example.banglatranslator.data.GeminiTranslationService
 import com.example.banglatranslator.data.OfflinePackRepository
+import com.example.banglatranslator.data.ProductDecisionsRepository
+import com.example.banglatranslator.data.ServiceCharacteristicsRepository
 import com.example.banglatranslator.data.StpStrategyRepository
 import com.example.banglatranslator.data.TranslationEngine
 import com.example.banglatranslator.data.TranslationHistoryRepository
 import com.example.banglatranslator.data.UserPersonaRepository
+import com.example.banglatranslator.model.DiscoveryTipTarget
+import com.example.banglatranslator.model.DisplayDensityMode
+import com.example.banglatranslator.model.FeedbackCategory
 import com.example.banglatranslator.model.RoadmapActionTarget
+import com.example.banglatranslator.model.SupportActionTarget
 import com.example.banglatranslator.model.TargetLanguage
 import com.example.banglatranslator.model.Tone
 import com.example.banglatranslator.model.TranslationHistoryItem
@@ -51,9 +58,21 @@ import com.example.banglatranslator.ui.AppTab
 import com.example.banglatranslator.ui.TranslatorPrefill
 import com.example.banglatranslator.ui.components.AppGuideBottomSheet
 import com.example.banglatranslator.ui.components.CapabilityRoadmapBottomSheet
+import com.example.banglatranslator.ui.components.DisplayDensityBottomSheet
+import com.example.banglatranslator.ui.components.DocumentStudioBottomSheet
 import com.example.banglatranslator.ui.components.DualMicConversationSheet
+import com.example.banglatranslator.ui.components.EverydayQuickShortcutsRow
 import com.example.banglatranslator.ui.components.FeedbackDialog
+import com.example.banglatranslator.ui.components.FeedbackRecoveryStrip
 import com.example.banglatranslator.ui.components.OfflinePacksBottomSheet
+import com.example.banglatranslator.ui.components.PocketQuickCardBottomSheet
+import com.example.banglatranslator.ui.components.ProactiveDiscoveryTipCard
+import com.example.banglatranslator.ui.components.ShareInvitePreviewSheet
+import com.example.banglatranslator.ui.components.StarterKitsBottomSheet
+import com.example.banglatranslator.ui.components.SupportCenterBottomSheet
+import com.example.banglatranslator.ui.components.TranslationConfidenceBadge
+import com.example.banglatranslator.ui.components.TranslationReliabilityDialog
+import com.example.banglatranslator.ui.components.UrgentPhrasesBottomSheet
 import com.example.banglatranslator.ui.components.UserPersonasBottomSheet
 import com.example.banglatranslator.ui.components.rememberVoiceDictationController
 import com.example.banglatranslator.ui.theme.TealAccent
@@ -108,12 +127,30 @@ fun TranslatorScreen(
     }
     val personasList by UserPersonaRepository.personas.collectAsState()
     val offlinePacks by OfflinePackRepository.packs.collectAsState()
-    val downloadedPacksCount = remember(offlinePacks) { offlinePacks.count { it.isDownloaded } }
+    val regionalOfflinePacks by OfflinePackRepository.regionalPacks.collectAsState()
+    val dismissedTipIds by ConsumerClassificationRepository.dismissedTipIds.collectAsState()
+    val displayDensity by ProductDecisionsRepository.displayDensity.collectAsState()
+    val referralShareCount by ServiceCharacteristicsRepository.referralShareCount.collectAsState()
+    val feedbackList by FeedbackRepository.feedbackList.collectAsState()
+    val downloadedPacksCount = remember(offlinePacks, regionalOfflinePacks) {
+        offlinePacks.count { it.isDownloaded } + regionalOfflinePacks.count { it.isDownloaded }
+    }
     var showAppGuideSheet by remember { mutableStateOf(false) }
     var showUserPersonasSheet by remember { mutableStateOf(false) }
     var showDualMicSheet by remember { mutableStateOf(false) }
     var showOfflinePacksSheet by remember { mutableStateOf(false) }
     var showRoadmapSheet by remember { mutableStateOf(false) }
+    var showUrgentPhrasesSheet by remember { mutableStateOf(false) }
+    var showReliabilityDialog by remember { mutableStateOf(false) }
+    var showStarterKitsSheet by remember { mutableStateOf(false) }
+    var showDisplayDensitySheet by remember { mutableStateOf(false) }
+    var showSupportCenterSheet by remember { mutableStateOf(false) }
+    var showDocumentStudioSheet by remember { mutableStateOf(false) }
+    var showPocketCardSheet by remember { mutableStateOf(false) }
+    var showShareInviteSheet by remember { mutableStateOf(false) }
+    var showFeedbackRecoveryStrip by remember { mutableStateOf(false) }
+    var prefilledFeedbackCategory by remember { mutableStateOf(FeedbackCategory.GENERAL) }
+    var prefilledFeedbackText by remember { mutableStateOf("") }
     var recentLanguages by remember {
         val savedCodes = uxPrefs.getString("recent_language_codes", null)
         val initial = if (!savedCodes.isNullOrBlank()) {
@@ -208,6 +245,7 @@ fun TranslatorScreen(
         coroutineScope.launch {
             isTranslating = true
             isTranslationHelpful = null
+            showFeedbackRecoveryStrip = false
             val currentSource = sourceLanguage
             val currentTarget = if (targetLanguage == TargetLanguage.AUTO_DETECT) TargetLanguage.ENGLISH_US else targetLanguage
             val currentSourceText = text
@@ -234,7 +272,8 @@ fun TranslatorScreen(
                         isGeminiPowered = res.isGeminiPowered,
                         literalMeaning = res.literal,
                         pronunciation = res.pronunciation,
-                        isBanglaToTarget = res.isBanglaToTarget
+                        isBanglaToTarget = res.isBanglaToTarget,
+                        engineVersion = res.engineVersion
                     )
                 )
             }
@@ -251,6 +290,9 @@ fun TranslatorScreen(
         TranslationHistoryRepository.init(context)
         UserPersonaRepository.init(context)
         OfflinePackRepository.init(context)
+        ConsumerClassificationRepository.init(context)
+        ServiceCharacteristicsRepository.init(context)
+        ProductDecisionsRepository.init(context)
         if (prefill == null) {
             performTranslation()
         }
@@ -273,6 +315,7 @@ fun TranslatorScreen(
         targetLanguage = item.targetLanguage
         tone = item.tone
         isTranslationHelpful = null
+        showFeedbackRecoveryStrip = false
         result = TranslationResult(
             originalBangla = item.sourceText,
             translation = item.translatedText,
@@ -284,7 +327,8 @@ fun TranslatorScreen(
             pronunciation = item.pronunciation,
             isGeminiPowered = item.isGeminiPowered,
             detectedSourceLanguage = if (!item.sourceLanguage.equals(resolvedSource.displayName, ignoreCase = true)) item.sourceLanguage else null,
-            isBanglaToTarget = item.isBanglaToTarget
+            isBanglaToTarget = item.isBanglaToTarget,
+            engineVersion = item.engineVersion
         )
         Toast.makeText(context, "Restored translation into editor", Toast.LENGTH_SHORT).show()
     }
@@ -387,14 +431,14 @@ fun TranslatorScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Bangla & Global AI Translator",
+                            text = ProductDecisionsRepository.brandName,
                             color = Color.White,
-                            fontSize = 19.sp,
+                            fontSize = 21.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Any-to-any language translation with slang, idioms & honorifics",
-                            color = Color.White.copy(alpha = 0.85f),
+                            text = ProductDecisionsRepository.brandTagline,
+                            color = Color.White.copy(alpha = 0.88f),
                             fontSize = 12.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -402,7 +446,7 @@ fun TranslatorScreen(
                     }
                 }
 
-                // Utility & Status Header Pills
+                // Utility & Status Header Pills (consistent concise labels & >=48dp touch targets)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -410,7 +454,134 @@ fun TranslatorScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Grayscale / Mono Audit Mode toggle pill
+                    // Curated Starter Kits Pill
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showStarterKitsSheet = true }
+                            .testTag("header_starter_kits_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Luggage,
+                                contentDescription = "Open curated traveler and learner starter kits",
+                                tint = TealDark,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Kits",
+                                color = TealDark,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Unified Help & Support Center Pill
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showSupportCenterSheet = true }
+                            .testTag("header_support_center_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SupportAgent,
+                                contentDescription = "Open help and support center",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Help",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Invite & Share Bilingual Preview Pill
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showShareInviteSheet = true }
+                            .testTag("header_share_invite_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share Bhasha AI preview with friends",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Share",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Display Comfort (Compact vs Relaxed) Quick Pill
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showDisplayDensitySheet = true }
+                            .testTag("header_display_density_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = "Adjust display comfort and density",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Display: ${displayDensity.shortLabel}",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // High Contrast / Mono Audit Mode toggle pill
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = if (isGrayscaleAuditMode) Color.White else Color.White.copy(alpha = 0.22f),
@@ -429,12 +600,12 @@ fun TranslatorScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Contrast,
-                                contentDescription = "Toggle Grayscale Audit Mode",
+                                contentDescription = "Toggle monochrome contrast mode",
                                 tint = if (isGrayscaleAuditMode) Color(0xFF0F172A) else Color.White,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = if (isGrayscaleAuditMode) "Mono ON" else "Mono OFF",
+                                text = if (isGrayscaleAuditMode) "Contrast: Mono" else "Contrast",
                                 color = if (isGrayscaleAuditMode) Color(0xFF0F172A) else Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
@@ -536,6 +707,70 @@ fun TranslatorScreen(
                         }
                     }
 
+                    // Multi-Paragraph Document Studio Pill (long-form translation)
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showDocumentStudioSheet = true }
+                            .testTag("header_doc_studio_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Description,
+                                contentDescription = "Open multi-paragraph Document Studio",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Doc Studio",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Pocket Quick Card Pill (lightweight zero-typing instant phrases)
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showPocketCardSheet = true }
+                            .testTag("header_pocket_cards_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Style,
+                                contentDescription = "Open Pocket Quick Cards",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Pocket",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
                     // Split Dual-Mic Conversation Mode Pill
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -561,6 +796,38 @@ fun TranslatorScreen(
                             )
                             Text(
                                 text = "Converse",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Urgent Medical & Transit Phrases Pill
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFFB91C1C).copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showUrgentPhrasesSheet = true }
+                            .testTag("open_urgent_phrases_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LocalHospital,
+                                contentDescription = "Open urgent medical and transit phrases",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Urgent SOS",
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
@@ -829,13 +1096,13 @@ fun TranslatorScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(displayDensity.sectionSpacingDp.dp))
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(displayDensity.sectionSpacingDp.dp)
         ) {
             // 1. UNIVERSAL LANGUAGE STAGE (Spatial Mapping: Any Source ⇄ Any Target + Quick Target Chips)
             Card(
@@ -1206,7 +1473,7 @@ fun TranslatorScreen(
                         onValueChange = { if (it.length <= 4000) text = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 116.dp)
+                            .heightIn(min = displayDensity.inputMinHeightDp.dp)
                             .testTag("bangla_text_field"),
                         placeholder = {
                             Text(
@@ -1483,6 +1750,20 @@ fun TranslatorScreen(
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // 1-Tap Everyday Quick Shortcuts Strip
+                    EverydayQuickShortcutsRow(
+                        onSelectShortcut = { shortcut ->
+                            text = shortcut.sourceText
+                            sourceLanguage = shortcut.sourceLang
+                            targetLanguage = shortcut.targetLang
+                            tone = shortcut.tone
+                            recordRecentLanguage(shortcut.targetLang)
+                            performTranslation()
+                        }
+                    )
 
                     // Expandable Samples Drawer inside Composer
                     AnimatedVisibility(
@@ -1811,7 +2092,7 @@ fun TranslatorScreen(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = if (isSpeaking) BorderStroke(2.dp, themeAccent) else BorderStroke(1.5.dp, themePrimary)
                         ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
+                            Column(modifier = Modifier.padding(displayDensity.cardPaddingDp.dp)) {
                                 // Top status bar: Output Language + Bookmark Star + Engine Indicator
                                 val matchingHistoryItem = historyList.firstOrNull {
                                     it.sourceText.trim() == text.trim() &&
@@ -1833,8 +2114,8 @@ fun TranslatorScreen(
                                             fontSize = 18.sp
                                         )
                                         Text(
-                                            text = "${currentResult.targetLanguage.displayName.uppercase()} (${currentResult.tone.label.uppercase()})",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = "${currentResult.targetLanguage.displayName} · ${currentResult.tone.label}",
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
                                             maxLines = 1,
@@ -1870,30 +2151,13 @@ fun TranslatorScreen(
                                             }
                                         }
 
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = if (currentResult.isGeminiPowered) Color(0xFFE8F5E9) else Color(0xFFFFF8E1),
-                                            border = BorderStroke(1.dp, if (currentResult.isGeminiPowered) Color(0xFF4CAF50) else Color(0xFFFFB300))
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(6.dp)
-                                                        .clip(CircleShape)
-                                                        .background(if (currentResult.isGeminiPowered) Color(0xFF2E7D32) else Color(0xFFF57F17))
-                                                )
-                                                Text(
-                                                    text = if (currentResult.isGeminiPowered) "Gemini AI" else "Offline Engine",
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (currentResult.isGeminiPowered) Color(0xFF2E7D32) else Color(0xFFF57F17)
-                                                )
-                                            }
+                                        val reliabilityReport = remember(currentResult, offlinePacks) {
+                                            ServiceCharacteristicsRepository.evaluateTranslationReliability(currentResult)
                                         }
+                                        TranslationConfidenceBadge(
+                                            report = reliabilityReport,
+                                            onClick = { showReliabilityDialog = true }
+                                        )
                                     }
                                 }
 
@@ -1902,9 +2166,9 @@ fun TranslatorScreen(
                                 SelectionContainer {
                                     Text(
                                         text = currentResult.translation,
-                                        fontSize = 20.sp,
+                                        fontSize = displayDensity.outputFontSizeSp.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        lineHeight = 28.sp,
+                                        lineHeight = displayDensity.outputLineHeightSp.sp,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
@@ -1943,11 +2207,11 @@ fun TranslatorScreen(
                                                 color = MaterialTheme.colorScheme.primaryContainer
                                             ) {
                                                 Text(
-                                                    text = "FROM ${src.uppercase()}",
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    text = "Source: $src",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
                                                     color = themeDark,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                             }
                                         }
@@ -1957,11 +2221,11 @@ fun TranslatorScreen(
                                                 color = MaterialTheme.colorScheme.surfaceVariant
                                             ) {
                                                 Text(
-                                                    text = "REGISTER: $dialect",
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    text = "Register: $dialect",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                             }
                                         }
@@ -2088,6 +2352,7 @@ fun TranslatorScreen(
                                         IconButton(
                                             onClick = {
                                                 isTranslationHelpful = true
+                                                showFeedbackRecoveryStrip = false
                                                 Toast.makeText(context, "Thanks for the feedback! Marked accurate.", Toast.LENGTH_SHORT).show()
                                                 FeedbackRepository.submitFeedback(
                                                     com.example.banglatranslator.model.UserFeedback(
@@ -2114,7 +2379,7 @@ fun TranslatorScreen(
                                         IconButton(
                                             onClick = {
                                                 isTranslationHelpful = false
-                                                showFeedbackDialog = true
+                                                showFeedbackRecoveryStrip = true
                                             },
                                             modifier = Modifier
                                                 .size(48.dp)
@@ -2143,6 +2408,31 @@ fun TranslatorScreen(
                                         }
                                     }
                                 }
+
+                                FeedbackRecoveryStrip(
+                                    visible = showFeedbackRecoveryStrip,
+                                    currentTone = tone,
+                                    onSelectToneAndRetry = { newTone ->
+                                        tone = newTone
+                                        showFeedbackRecoveryStrip = false
+                                        performTranslation()
+                                        Toast.makeText(
+                                            context,
+                                            "Retrying in ${newTone.label} tone…",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    onOpenOfflinePacks = {
+                                        showFeedbackRecoveryStrip = false
+                                        showOfflinePacksSheet = true
+                                    },
+                                    onOpenDetailedFeedback = { issueTag ->
+                                        prefilledFeedbackCategory = issueTag.feedbackCategory
+                                        prefilledFeedbackText = issueTag.preFilledNote
+                                        showFeedbackDialog = true
+                                    },
+                                    onDismiss = { showFeedbackRecoveryStrip = false }
+                                )
                             }
                         }
 
@@ -2240,6 +2530,40 @@ fun TranslatorScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        val consumerSignal = remember(currentResult, dismissedTipIds) {
+                            ConsumerClassificationRepository.classifyConsumptionContext(
+                                inputText = currentResult.originalBangla,
+                                sourceLanguage = currentResult.sourceLanguage,
+                                targetLanguage = currentResult.targetLanguage,
+                                tone = currentResult.tone,
+                                isOfflineFallback = !currentResult.isGeminiPowered,
+                                dismissedIds = dismissedTipIds
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = consumerSignal.suggestedDiscoveryTip != null,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            consumerSignal.suggestedDiscoveryTip?.let { tip ->
+                                ProactiveDiscoveryTipCard(
+                                    tip = tip,
+                                    onActionClick = { target ->
+                                        when (target) {
+                                            DiscoveryTipTarget.OFFLINE_PACKS -> showOfflinePacksSheet = true
+                                            DiscoveryTipTarget.SPLIT_CONVERSATION -> showDualMicSheet = true
+                                            DiscoveryTipTarget.VOCAB_FLASHCARDS -> onOpenVocabFlashcards()
+                                            DiscoveryTipTarget.GRAMMAR_GUIDE -> onNavigateToTab(AppTab.GUIDE)
+                                            DiscoveryTipTarget.URGENT_PHRASES -> showUrgentPhrasesSheet = true
+                                        }
+                                    },
+                                    onDismissTip = { tipId ->
+                                        ConsumerClassificationRepository.dismissTip(tipId)
+                                    }
+                                )
                             }
                         }
                     }
@@ -2548,7 +2872,7 @@ fun TranslatorScreen(
                             ) {
                                 Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(15.dp), tint = themeDark)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Split Talk", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = themeDark, maxLines = 1)
+                                Text("Converse", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = themeDark, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = { showRoadmapSheet = true },
@@ -2793,9 +3117,16 @@ fun TranslatorScreen(
             FeedbackDialog(
                 initialSourceContext = text,
                 initialTranslationContext = result?.translation,
-                onDismiss = { showFeedbackDialog = false },
+                initialCategory = prefilledFeedbackCategory,
+                initialFeedbackText = prefilledFeedbackText,
+                onDismiss = {
+                    showFeedbackDialog = false
+                    prefilledFeedbackCategory = FeedbackCategory.GENERAL
+                    prefilledFeedbackText = ""
+                },
                 onSubmit = { feedback ->
                     FeedbackRepository.submitFeedback(feedback)
+                    showFeedbackRecoveryStrip = false
                     Toast.makeText(context, "Feedback sent! Thank you.", Toast.LENGTH_SHORT).show()
                 }
             )
@@ -2910,9 +3241,17 @@ fun TranslatorScreen(
             )
         }
 
-        // Offline Downloadable Language Packs Manager Sheet
+        // Offline Downloadable Language & Regional Dialect Packs Manager Sheet
         if (showOfflinePacksSheet) {
             OfflinePacksBottomSheet(
+                onUseRegionalPhrase = { dialectPhrase ->
+                    text = dialectPhrase
+                    sourceLanguage = TargetLanguage.BANGLA
+                    if (targetLanguage == TargetLanguage.BANGLA) {
+                        targetLanguage = TargetLanguage.ENGLISH_US
+                    }
+                    performTranslation()
+                },
                 onDismiss = { showOfflinePacksSheet = false }
             )
         }
@@ -2935,6 +3274,125 @@ fun TranslatorScreen(
                         RoadmapActionTarget.SPOKEN_GUIDE -> onNavigateToTab(AppTab.GUIDE)
                     }
                 }
+            )
+        }
+
+        // Urgent Medical, Transit & Document Counter Card Sheet
+        if (showUrgentPhrasesSheet) {
+            UrgentPhrasesBottomSheet(
+                onSpeakPhrase = { phraseText, lang -> speakText(phraseText, lang) },
+                onSendToTranslator = { phraseText, srcLang ->
+                    text = phraseText
+                    sourceLanguage = srcLang
+                    if (targetLanguage == srcLang) {
+                        targetLanguage = TargetLanguage.BANGLA
+                    }
+                    tone = Tone.FORMAL
+                    performTranslation()
+                },
+                onDismiss = { showUrgentPhrasesSheet = false }
+            )
+        }
+
+        // Translation Confidence & Source Engine Reliability Diagnostic Dialog
+        if (showReliabilityDialog) {
+            result?.let { currentResult ->
+                val report = ServiceCharacteristicsRepository.evaluateTranslationReliability(currentResult)
+                TranslationReliabilityDialog(
+                    report = report,
+                    onRetryWithAi = { performTranslation() },
+                    onOpenOfflinePacks = { showOfflinePacksSheet = true },
+                    onDismiss = { showReliabilityDialog = false }
+                )
+            }
+        }
+
+        // Curated Starter Kits (Traveler & Fluency Learner Workflow Bundles)
+        if (showStarterKitsSheet) {
+            StarterKitsBottomSheet(
+                downloadedPacksCount = downloadedPacksCount,
+                onOpenOfflinePacks = { showOfflinePacksSheet = true },
+                onOpenUrgentSos = { showUrgentPhrasesSheet = true },
+                onLaunchFlashcards = { onOpenVocabFlashcards() },
+                onOpenSpokenGuide = { onNavigateToTab(AppTab.GUIDE) },
+                onOpenCoachingPlans = { onNavigateToTab(AppTab.COACHING) },
+                onDismiss = { showStarterKitsSheet = false }
+            )
+        }
+
+        // Display Comfort & Density Sheet (Compact vs Relaxed)
+        if (showDisplayDensitySheet) {
+            DisplayDensityBottomSheet(
+                selectedMode = displayDensity,
+                onSelectMode = { ProductDecisionsRepository.setDisplayDensity(it) },
+                onDismiss = { showDisplayDensitySheet = false }
+            )
+        }
+
+        // Unified Help & Support Center Sheet
+        if (showSupportCenterSheet) {
+            SupportCenterBottomSheet(
+                downloadedPacksCount = downloadedPacksCount,
+                totalPacksCount = offlinePacks.size + regionalOfflinePacks.size,
+                currentDensity = displayDensity,
+                feedbackCount = feedbackList.size,
+                shareCount = referralShareCount,
+                onAction = { actionTarget ->
+                    when (actionTarget) {
+                        SupportActionTarget.OPEN_OFFLINE_PACKS -> showOfflinePacksSheet = true
+                        SupportActionTarget.OPEN_URGENT_SOS -> showUrgentPhrasesSheet = true
+                        SupportActionTarget.OPEN_DISPLAY_DENSITY -> showDisplayDensitySheet = true
+                        SupportActionTarget.OPEN_APP_GUIDE -> showAppGuideSheet = true
+                        SupportActionTarget.OPEN_FEEDBACK -> showFeedbackDialog = true
+                        SupportActionTarget.OPEN_SHARE_INVITE -> showShareInviteSheet = true
+                    }
+                },
+                onDismiss = { showSupportCenterSheet = false }
+            )
+        }
+
+        // Long-Form Multi-Paragraph Document Studio Sheet
+        if (showDocumentStudioSheet) {
+            DocumentStudioBottomSheet(
+                initialSourceLanguage = sourceLanguage,
+                initialTargetLanguage = targetLanguage,
+                initialTone = tone,
+                onSpeakText = { spokenText, lang -> speakText(spokenText, lang) },
+                onDismiss = { showDocumentStudioSheet = false }
+            )
+        }
+
+        // Lightweight Zero-Typing Pocket Quick Card Sheet
+        if (showPocketCardSheet) {
+            PocketQuickCardBottomSheet(
+                onSpeakPhrase = { phraseText, lang -> speakText(phraseText, lang) },
+                onSendToTranslator = { phraseText ->
+                    text = phraseText
+                    sourceLanguage = TargetLanguage.BANGLA
+                    if (targetLanguage == TargetLanguage.BANGLA) {
+                        targetLanguage = TargetLanguage.ENGLISH_US
+                    }
+                    performTranslation()
+                },
+                onDismiss = { showPocketCardSheet = false }
+            )
+        }
+
+        // Shareable Invite & Cultural Nuance Preview Sheet
+        if (showShareInviteSheet) {
+            ShareInvitePreviewSheet(
+                currentSourceText = text,
+                currentTranslatedText = result?.translation,
+                shareCount = referralShareCount,
+                onCopyInvite = { payload ->
+                    copyToClipboard(payload, "invite_preview")
+                    ServiceCharacteristicsRepository.recordAppShare()
+                },
+                onShareInvite = { payload ->
+                    ServiceCharacteristicsRepository.recordAppShare()
+                    shareText(payload)
+                },
+                onDismiss = { showShareInviteSheet = false }
             )
         }
     }

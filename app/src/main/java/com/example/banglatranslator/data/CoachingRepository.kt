@@ -25,6 +25,20 @@ object CoachingRepository {
             )
         ),
         CoachingTier(
+            id = "student_pass",
+            name = "Student Pass",
+            bdtPrice = "79",
+            usdPrice = "0.99",
+            period = "/7 days",
+            tagline = "Lightweight 7-day boost for exams or quick trips.",
+            badge = "No monthly commitment",
+            features = listOf(
+                "7-day unlocked study drills",
+                "Spoken honorific & exam prep",
+                "Zero auto-renewal pass"
+            )
+        ),
+        CoachingTier(
             id = "learner",
             name = "Learner",
             bdtPrice = "199",
@@ -52,6 +66,20 @@ object CoachingRepository {
             )
         ),
         CoachingTier(
+            id = "career_sprint",
+            name = "Career Sprint",
+            bdtPrice = "549",
+            usdPrice = "7.99",
+            period = "/month",
+            tagline = "Targeted fluency for tech interviews & global teams.",
+            badge = "Workplace & Interview Track",
+            features = listOf(
+                "Everything in Coach",
+                "Mock interview & email drills",
+                "Formal Bangla & US idioms"
+            )
+        ),
+        CoachingTier(
             id = "pro",
             name = "Pro",
             bdtPrice = "699",
@@ -60,7 +88,7 @@ object CoachingRepository {
             tagline = "Get more guidance as your goals grow.",
             badge = "Pro is your next step",
             features = listOf(
-                "Everything in Coach",
+                "Everything in Career Sprint",
                 "Higher-touch coaching",
                 "Priority feedback"
             )
@@ -76,6 +104,20 @@ object CoachingRepository {
                 "Everything in Pro",
                 "Individual study plan",
                 "Premium coaching access"
+            )
+        ),
+        CoachingTier(
+            id = "executive_team",
+            name = "Executive & Team",
+            bdtPrice = "2,999+",
+            usdPrice = "39.99+",
+            period = "/month",
+            tagline = "Shared bilingual glossaries & leadership immersion.",
+            badge = "Multi-Seat & Concierge Studio",
+            features = listOf(
+                "Up to 5 team workspace seats",
+                "Custom company & client glossary",
+                "Dedicated bilingual coach review"
             )
         )
     )
