@@ -120,6 +120,7 @@ object FlashcardSrsRepository {
         _progressMap.value = nextMap
         _totalReviews.value = _totalReviews.value + 1
         saveState()
+        ProductLifecycleRepository.recordDailyPractice()
     }
 
     fun resetProgress() {

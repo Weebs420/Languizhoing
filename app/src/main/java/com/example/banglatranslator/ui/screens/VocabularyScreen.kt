@@ -40,9 +40,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.FlashcardSrsRepository
+import com.example.banglatranslator.data.ProductLifecycleRepository
 import com.example.banglatranslator.data.VocabularyRepository
 import com.example.banglatranslator.model.FlashcardRating
 import com.example.banglatranslator.model.VocabularyEntry
+import com.example.banglatranslator.ui.components.DailyStreakMilestoneCard
 import com.example.banglatranslator.ui.theme.*
 
 @Composable
@@ -64,6 +66,7 @@ fun VocabularyScreen(
 
     LaunchedEffect(Unit) {
         FlashcardSrsRepository.init(context)
+        ProductLifecycleRepository.init(context)
     }
 
     LaunchedEffect(initialFlashcardMode) {
@@ -75,6 +78,7 @@ fun VocabularyScreen(
 
     val srsProgress by FlashcardSrsRepository.progressMap.collectAsState()
     val totalReviews by FlashcardSrsRepository.totalReviews.collectAsState()
+    val retentionSnapshot by ProductLifecycleRepository.retentionSnapshot.collectAsState()
 
     val cefrFilters = listOf(null to "All", "A1" to "A1", "A2" to "A2", "B1" to "B1", "B2" to "B2", "C1" to "C1")
     val listFilters = listOf(null to "Both", "3000" to "Oxford 3000", "5000" to "Oxford 5000")
@@ -324,6 +328,18 @@ fun VocabularyScreen(
                     }
                 }
             } else {
+                if (searchQuery.isBlank()) {
+                    item(key = "vocab_daily_streak_card") {
+                        DailyStreakMilestoneCard(
+                            snapshot = retentionSnapshot,
+                            onPrimaryAction = {
+                                isFlashcardMode = true
+                                reviewAllOverride = false
+                            },
+                            primaryActionLabel = "Review ${dueCards.size} Due Flashcard(s)"
+                        )
+                    }
+                }
                 items(filteredList, key = { it.id }) { item ->
                     Card(
                         modifier = Modifier

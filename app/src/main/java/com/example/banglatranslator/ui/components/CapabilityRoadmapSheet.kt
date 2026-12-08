@@ -10,7 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +26,12 @@ import com.example.banglatranslator.model.RoadmapStage
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
 
+private enum class RoadmapModalTab(val label: String) {
+    HIGHLIGHTS("Highlights"),
+    WISHLIST("Wishlist"),
+    EARLY_LABS("Early Labs")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CapabilityRoadmapBottomSheet(
@@ -33,6 +39,7 @@ fun CapabilityRoadmapBottomSheet(
     onTriggerCapability: (RoadmapActionTarget) -> Unit
 ) {
     val capabilities = ProductLevelsRepository.userFacingCapabilities
+    var selectedTab by remember { mutableStateOf(RoadmapModalTab.HIGHLIGHTS) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -99,7 +106,34 @@ fun CapabilityRoadmapBottomSheet(
                 }
             }
 
-            capabilities.forEach { item ->
+            // Clean 3-Tab Switcher (Highlights | Wishlist | Early Labs)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                RoadmapModalTab.values().forEach { tab ->
+                    val isSelected = selectedTab == tab
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { selectedTab = tab },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("roadmap_tab_${tab.name.lowercase()}")
+                    )
+                }
+            }
+
+            when (selectedTab) {
+                RoadmapModalTab.HIGHLIGHTS -> {
+                    capabilities.forEach { item ->
                 val badgeColors = when (item.stage) {
                     RoadmapStage.JUST_LAUNCHED -> TealPrimary to Color.White
                     RoadmapStage.LIVE_NOW -> MaterialTheme.colorScheme.primaryContainer to TealDark
@@ -214,6 +248,14 @@ fun CapabilityRoadmapBottomSheet(
                             }
                         }
                     }
+                }
+                }
+                }
+                RoadmapModalTab.WISHLIST -> {
+                    IdeaWishlistTabContent()
+                }
+                RoadmapModalTab.EARLY_LABS -> {
+                    EarlyAccessLabsTabContent()
                 }
             }
 

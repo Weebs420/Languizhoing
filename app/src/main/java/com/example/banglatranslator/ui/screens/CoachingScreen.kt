@@ -22,10 +22,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.CoachingRepository
+import com.example.banglatranslator.data.IntroPricingRepository
 import com.example.banglatranslator.data.ServiceCharacteristicsRepository
+import com.example.banglatranslator.model.BillingCycle
 import com.example.banglatranslator.model.CoachProfile
 import com.example.banglatranslator.model.CoachingTier
 import com.example.banglatranslator.model.CurrencyRegion
@@ -37,12 +40,13 @@ import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CoachingScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var selectedSubTab by remember { mutableStateOf(0) } // 0 = Plans & Pricing, 1 = 1:1 Mentors & Progress
     var selectedRegion by remember { mutableStateOf(CurrencyRegion.BANGLADESH) }
+    var selectedBillingCycle by remember { mutableStateOf(BillingCycle.MONTHLY) }
     var currentActiveTierId by remember { mutableStateOf("free") }
     var selectedCoachForBooking by remember { mutableStateOf<CoachProfile?>(null) }
     var showPlanConfirmationDialog by remember { mutableStateOf<CoachingTier?>(null) }
@@ -239,6 +243,83 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                 }
             }
 
+            // Billing Cycle Toggle (Monthly vs Annual with Launch Savings)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = CardDefaults.outlinedCardBorder()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val isMonthly = selectedBillingCycle == BillingCycle.MONTHLY
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { selectedBillingCycle = BillingCycle.MONTHLY },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isMonthly) TealPrimary else Color.Transparent
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Monthly Billing",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isMonthly) Color.White else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    val isAnnual = selectedBillingCycle == BillingCycle.ANNUAL
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { selectedBillingCycle = BillingCycle.ANNUAL },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isAnnual) TealPrimary else Color.Transparent
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Annual",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isAnnual) Color.White else MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isAnnual) Color(0xFFFFD54F) else TealPrimary.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "Save up to 25%",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TealDark,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Section: Choose Your Level
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -263,7 +344,9 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
             CoachingRepository.tiers.forEach { tier ->
                 val isCurrent = currentActiveTierId == tier.id
                 val priceSymbol = if (selectedRegion == CurrencyRegion.BANGLADESH) "৳" else "$"
-                val priceAmount = if (selectedRegion == CurrencyRegion.BANGLADESH) tier.bdtPrice else tier.usdPrice
+                val resolvedRate = remember(tier.id, selectedRegion, selectedBillingCycle) {
+                    IntroPricingRepository.resolveRate(tier, selectedRegion, selectedBillingCycle)
+                }
 
                 Card(
                     modifier = Modifier
@@ -336,40 +419,90 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                             }
 
                             Column(horizontalAlignment = Alignment.End) {
-                                Row(verticalAlignment = Alignment.Bottom) {
-                                    Text(
-                                        text = priceSymbol,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TealPrimary
-                                    )
-                                    Text(
-                                        text = priceAmount,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                Row(
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    resolvedRate.strikethroughAmount?.let { regular ->
+                                        Text(
+                                            text = "$priceSymbol$regular",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textDecoration = TextDecoration.LineThrough,
+                                            modifier = Modifier.padding(bottom = 3.dp)
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.Bottom) {
+                                        Text(
+                                            text = priceSymbol,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TealPrimary
+                                        )
+                                        Text(
+                                            text = resolvedRate.primaryAmount,
+                                            fontSize = 24.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                                 Text(
-                                    text = tier.period,
+                                    text = resolvedRate.periodLabel,
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
-                        tier.badge?.let { badgeText ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
+                        if (resolvedRate.introOfferBadge != null || resolvedRate.savingsTag != null || tier.badge != null) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = "✨ $badgeText",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = TealDark,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
+                                resolvedRate.introOfferBadge?.let { offerLabel ->
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color(0xFFFFD54F).copy(alpha = 0.28f)
+                                    ) {
+                                        Text(
+                                            text = offerLabel,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TealDark,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                resolvedRate.savingsTag?.let { saveLabel ->
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = TealPrimary.copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            text = saveLabel,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TealDark,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                tier.badge?.let { badgeText ->
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = TealDark,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -715,12 +848,38 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
             },
             text = {
                 val symbol = if (selectedRegion == CurrencyRegion.BANGLADESH) "৳" else "$"
-                val price = if (selectedRegion == CurrencyRegion.BANGLADESH) tier.bdtPrice else tier.usdPrice
+                val resolved = IntroPricingRepository.resolveRate(tier, selectedRegion, selectedBillingCycle)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        resolved.strikethroughAmount?.let { regular ->
+                            Text(
+                                text = "$symbol$regular",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textDecoration = TextDecoration.LineThrough
+                            )
+                        }
+                        Text(
+                            text = "Price: $symbol${resolved.primaryAmount} ${resolved.periodLabel}",
+                            fontWeight = FontWeight.Bold,
+                            color = TealPrimary
+                        )
+                    }
+                    resolved.introOfferBadge?.let { offer ->
+                        Text(
+                            text = if (resolved.savingsTag != null) "$offer · ${resolved.savingsTag}" else offer,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TealDark
+                        )
+                    }
                     Text(
-                        text = "Price: $symbol$price ${tier.period}",
-                        fontWeight = FontWeight.Bold,
-                        color = TealPrimary
+                        text = resolved.billingNote,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = tier.tagline,

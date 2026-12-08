@@ -38,8 +38,10 @@ import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.ConsumerClassificationRepository
 import com.example.banglatranslator.data.FeedbackRepository
 import com.example.banglatranslator.data.GeminiTranslationService
+import com.example.banglatranslator.data.NpdPipelineRepository
 import com.example.banglatranslator.data.OfflinePackRepository
 import com.example.banglatranslator.data.ProductDecisionsRepository
+import com.example.banglatranslator.data.ProductLifecycleRepository
 import com.example.banglatranslator.data.ServiceCharacteristicsRepository
 import com.example.banglatranslator.data.StpStrategyRepository
 import com.example.banglatranslator.data.TranslationEngine
@@ -48,6 +50,7 @@ import com.example.banglatranslator.data.UserPersonaRepository
 import com.example.banglatranslator.model.DiscoveryTipTarget
 import com.example.banglatranslator.model.DisplayDensityMode
 import com.example.banglatranslator.model.FeedbackCategory
+import com.example.banglatranslator.model.QuickStartStepId
 import com.example.banglatranslator.model.RoadmapActionTarget
 import com.example.banglatranslator.model.SupportActionTarget
 import com.example.banglatranslator.model.TargetLanguage
@@ -58,12 +61,14 @@ import com.example.banglatranslator.ui.AppTab
 import com.example.banglatranslator.ui.TranslatorPrefill
 import com.example.banglatranslator.ui.components.AppGuideBottomSheet
 import com.example.banglatranslator.ui.components.CapabilityRoadmapBottomSheet
+import com.example.banglatranslator.ui.components.DailyStreakMilestoneCard
 import com.example.banglatranslator.ui.components.DisplayDensityBottomSheet
 import com.example.banglatranslator.ui.components.DocumentStudioBottomSheet
 import com.example.banglatranslator.ui.components.DualMicConversationSheet
 import com.example.banglatranslator.ui.components.EverydayQuickShortcutsRow
 import com.example.banglatranslator.ui.components.FeedbackDialog
 import com.example.banglatranslator.ui.components.FeedbackRecoveryStrip
+import com.example.banglatranslator.ui.components.FirstRunQuickStartCard
 import com.example.banglatranslator.ui.components.OfflinePacksBottomSheet
 import com.example.banglatranslator.ui.components.PocketQuickCardBottomSheet
 import com.example.banglatranslator.ui.components.ProactiveDiscoveryTipCard
@@ -132,6 +137,9 @@ fun TranslatorScreen(
     val displayDensity by ProductDecisionsRepository.displayDensity.collectAsState()
     val referralShareCount by ServiceCharacteristicsRepository.referralShareCount.collectAsState()
     val feedbackList by FeedbackRepository.feedbackList.collectAsState()
+    val quickStartDismissed by ProductLifecycleRepository.quickStartDismissed.collectAsState()
+    val manualQuickStartSteps by ProductLifecycleRepository.manualCompletedSteps.collectAsState()
+    val retentionSnapshot by ProductLifecycleRepository.retentionSnapshot.collectAsState()
     val downloadedPacksCount = remember(offlinePacks, regionalOfflinePacks) {
         offlinePacks.count { it.isDownloaded } + regionalOfflinePacks.count { it.isDownloaded }
     }
@@ -260,6 +268,7 @@ fun TranslatorScreen(
             result = res
             isTranslating = false
             if (res.translation.isNotBlank()) {
+                ProductLifecycleRepository.recordDailyPractice()
                 TranslationHistoryRepository.addEntry(
                     TranslationHistoryItem(
                         sourceText = currentSourceText,
@@ -293,6 +302,8 @@ fun TranslatorScreen(
         ConsumerClassificationRepository.init(context)
         ServiceCharacteristicsRepository.init(context)
         ProductDecisionsRepository.init(context)
+        NpdPipelineRepository.init(context)
+        ProductLifecycleRepository.init(context)
         if (prefill == null) {
             performTranslation()
         }
@@ -2569,6 +2580,40 @@ fun TranslatorScreen(
                     }
                 }
             }
+
+            // ==========================================
+            // FIRST-RUN QUICK-START CHECKLIST + STREAK RETENTION
+            // ==========================================
+            FirstRunQuickStartCard(
+                visible = !quickStartDismissed,
+                hasTranslatedSample = historyList.isNotEmpty(),
+                hasOfflinePackReady = downloadedPacksCount > 0,
+                hasExploredKitsOrVocab = historyList.any { it.isFavorite },
+                manualCompletedSteps = manualQuickStartSteps,
+                onTriggerStep = { stepId ->
+                    ProductLifecycleRepository.markQuickStartStepDone(stepId)
+                    when (stepId) {
+                        QuickStartStepId.TRY_TONE -> {
+                            tone = if (tone == Tone.CASUAL) Tone.FORMAL else Tone.CASUAL
+                            performTranslation()
+                            coroutineScope.launch { mainScrollState.animateScrollTo(0) }
+                        }
+                        QuickStartStepId.PREPARE_OFFLINE -> {
+                            showOfflinePacksSheet = true
+                        }
+                        QuickStartStepId.EXPLORE_KITS_OR_STAR -> {
+                            showStarterKitsSheet = true
+                        }
+                    }
+                },
+                onDismiss = { ProductLifecycleRepository.setQuickStartDismissed(true) }
+            )
+
+            DailyStreakMilestoneCard(
+                snapshot = retentionSnapshot,
+                onPrimaryAction = onOpenVocabFlashcards,
+                primaryActionLabel = "Open Vocab Flashcards"
+            )
 
             // ==========================================
             // HOW IT WORKS & WHAT'S POSSIBLE (BELOW TRANSLATION)
