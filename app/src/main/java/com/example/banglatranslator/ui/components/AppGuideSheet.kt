@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.banglatranslator.model.TactileCueProfile
 import com.example.banglatranslator.ui.AppTab
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
@@ -52,6 +53,7 @@ fun AppGuideBottomSheet(
     onOpenPersonas: () -> Unit = {},
     onOpenRoadmap: () -> Unit = {}
 ) {
+    val tactile = rememberTactileFeedbackController()
     val workflowSteps = listOf(
         WorkflowStep(
             stepNumber = "1",
@@ -264,6 +266,12 @@ fun AppGuideBottomSheet(
                     fontSize = 13.sp
                 )
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            QuickTruthsGuideCard(
+                onInteractionTick = { tactile.trigger(TactileCueProfile.LIGHT_SELECTION) }
+            )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 

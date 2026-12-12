@@ -26,16 +26,22 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.CoachingRepository
+import com.example.banglatranslator.data.FlashcardSrsRepository
 import com.example.banglatranslator.data.IntroPricingRepository
+import com.example.banglatranslator.data.ProcessingLevelRepository
+import com.example.banglatranslator.data.ProductLifecycleRepository
 import com.example.banglatranslator.data.ServiceCharacteristicsRepository
 import com.example.banglatranslator.model.BillingCycle
 import com.example.banglatranslator.model.CoachProfile
 import com.example.banglatranslator.model.CoachingTier
 import com.example.banglatranslator.model.CurrencyRegion
+import com.example.banglatranslator.model.TactileCueProfile
 import com.example.banglatranslator.ui.components.ActiveSessionPrepBannerCard
 import com.example.banglatranslator.ui.components.CoachStandardsBannerCard
 import com.example.banglatranslator.ui.components.CoachStandardsSheet
+import com.example.banglatranslator.ui.components.ReflectiveLearningRecapCard
 import com.example.banglatranslator.ui.components.SessionPrepBookingSheet
+import com.example.banglatranslator.ui.components.rememberTactileFeedbackController
 import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
@@ -44,6 +50,7 @@ import com.example.banglatranslator.ui.theme.TealPrimary
 @Composable
 fun CoachingScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val tactile = rememberTactileFeedbackController()
     var selectedSubTab by remember { mutableStateOf(0) } // 0 = Plans & Pricing, 1 = 1:1 Mentors & Progress
     var selectedRegion by remember { mutableStateOf(CurrencyRegion.BANGLADESH) }
     var selectedBillingCycle by remember { mutableStateOf(BillingCycle.MONTHLY) }
@@ -52,9 +59,24 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
     var showPlanConfirmationDialog by remember { mutableStateOf<CoachingTier?>(null) }
     var showCoachStandardsSheet by remember { mutableStateOf(false) }
     val lastSavedPrep by ServiceCharacteristicsRepository.lastSavedBooking.collectAsState()
+    val retentionSnapshot by ProductLifecycleRepository.retentionSnapshot.collectAsState()
+    val srsProgress by FlashcardSrsRepository.progressMap.collectAsState()
+    val totalFlashcardReviews by FlashcardSrsRepository.totalReviews.collectAsState()
+    val goalMatchConfirmations by ProcessingLevelRepository.goalMatchConfirmations.collectAsState()
+    val learningRecap = remember(retentionSnapshot, srsProgress, totalFlashcardReviews, goalMatchConfirmations) {
+        ProcessingLevelRepository.buildRecapSnapshot(
+            retention = retentionSnapshot,
+            srsProgress = srsProgress,
+            totalFlashcardReviews = totalFlashcardReviews,
+            goalMatchConfirmations = goalMatchConfirmations
+        )
+    }
 
     LaunchedEffect(Unit) {
         ServiceCharacteristicsRepository.init(context)
+        ProductLifecycleRepository.init(context)
+        FlashcardSrsRepository.init(context)
+        ProcessingLevelRepository.init(context)
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -645,6 +667,15 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
+
+            // Reflective Goal vs. Practice Learning Recap
+            ReflectiveLearningRecapCard(
+                recap = learningRecap,
+                onActionClick = {
+                    tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
+                    selectedSubTab = 0
+                }
+            )
 
             // Verified Platform Coach Standards (Eliminating Provider & Dialect Variability)
             CoachStandardsBannerCard(

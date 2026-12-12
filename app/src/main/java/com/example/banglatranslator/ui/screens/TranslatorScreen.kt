@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.banglatranslator.data.ActionCycleRepository
 import com.example.banglatranslator.data.ConsumerClassificationRepository
 import com.example.banglatranslator.data.FeedbackRepository
 import com.example.banglatranslator.data.GeminiTranslationService
@@ -42,43 +43,60 @@ import com.example.banglatranslator.data.NpdPipelineRepository
 import com.example.banglatranslator.data.OfflinePackRepository
 import com.example.banglatranslator.data.ProductDecisionsRepository
 import com.example.banglatranslator.data.ProductLifecycleRepository
+import com.example.banglatranslator.data.ProcessingLevelRepository
 import com.example.banglatranslator.data.ServiceCharacteristicsRepository
 import com.example.banglatranslator.data.StpStrategyRepository
+import com.example.banglatranslator.data.CausalStoryRepository
+import com.example.banglatranslator.data.ContextualInterviewRepository
+import com.example.banglatranslator.data.ControlDynamicsRepository
+import com.example.banglatranslator.data.MentalModelRepository
 import com.example.banglatranslator.data.TranslationEngine
 import com.example.banglatranslator.data.TranslationHistoryRepository
 import com.example.banglatranslator.data.UserPersonaRepository
+import com.example.banglatranslator.model.ContextualObservationSurface
 import com.example.banglatranslator.model.DiscoveryTipTarget
 import com.example.banglatranslator.model.DisplayDensityMode
 import com.example.banglatranslator.model.FeedbackCategory
 import com.example.banglatranslator.model.QuickStartStepId
 import com.example.banglatranslator.model.RoadmapActionTarget
 import com.example.banglatranslator.model.SupportActionTarget
+import com.example.banglatranslator.model.TactileCueProfile
 import com.example.banglatranslator.model.TargetLanguage
 import com.example.banglatranslator.model.Tone
 import com.example.banglatranslator.model.TranslationHistoryItem
+import com.example.banglatranslator.model.TranslationRequestFingerprint
 import com.example.banglatranslator.model.TranslationResult
 import com.example.banglatranslator.ui.AppTab
 import com.example.banglatranslator.ui.TranslatorPrefill
 import com.example.banglatranslator.ui.components.AppGuideBottomSheet
 import com.example.banglatranslator.ui.components.CapabilityRoadmapBottomSheet
+import com.example.banglatranslator.ui.components.CheckInsPausedStatusPill
+import com.example.banglatranslator.ui.components.ContextualCheckInCard
 import com.example.banglatranslator.ui.components.DailyStreakMilestoneCard
 import com.example.banglatranslator.ui.components.DisplayDensityBottomSheet
 import com.example.banglatranslator.ui.components.DocumentStudioBottomSheet
 import com.example.banglatranslator.ui.components.DualMicConversationSheet
+import com.example.banglatranslator.ui.components.DuplicateTranslationGuardBanner
+import com.example.banglatranslator.ui.components.EngineTransparencyBanner
 import com.example.banglatranslator.ui.components.EverydayQuickShortcutsRow
+import com.example.banglatranslator.ui.components.ExecutionPreviewPill
 import com.example.banglatranslator.ui.components.FeedbackDialog
 import com.example.banglatranslator.ui.components.FeedbackRecoveryStrip
 import com.example.banglatranslator.ui.components.FirstRunQuickStartCard
+import com.example.banglatranslator.ui.components.GoalMatchCheckStrip
+import com.example.banglatranslator.ui.components.MultiFactorCausalChainCard
 import com.example.banglatranslator.ui.components.OfflinePacksBottomSheet
 import com.example.banglatranslator.ui.components.PocketQuickCardBottomSheet
 import com.example.banglatranslator.ui.components.ProactiveDiscoveryTipCard
 import com.example.banglatranslator.ui.components.ShareInvitePreviewSheet
 import com.example.banglatranslator.ui.components.StarterKitsBottomSheet
 import com.example.banglatranslator.ui.components.SupportCenterBottomSheet
+import com.example.banglatranslator.ui.components.ToneThresholdGuideCard
 import com.example.banglatranslator.ui.components.TranslationConfidenceBadge
 import com.example.banglatranslator.ui.components.TranslationReliabilityDialog
 import com.example.banglatranslator.ui.components.UrgentPhrasesBottomSheet
 import com.example.banglatranslator.ui.components.UserPersonasBottomSheet
+import com.example.banglatranslator.ui.components.rememberTactileFeedbackController
 import com.example.banglatranslator.ui.components.rememberVoiceDictationController
 import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
@@ -99,6 +117,7 @@ fun TranslatorScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val coroutineScope = rememberCoroutineScope()
+    val tactile = rememberTactileFeedbackController()
 
     var text by remember { mutableStateOf("ভাই, আজকে অফিসে অনেক প্যারা গেছে। চিল করতে চাই, চলো কোথাও ঘুরে আসি।") }
     var sourceLanguage by remember { mutableStateOf(TargetLanguage.BANGLA) }
@@ -115,6 +134,7 @@ fun TranslatorScreen(
     var showHistorySheet by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var isTranslationHelpful by remember { mutableStateOf<Boolean?>(null) }
+    var isGoalMatchConfirmed by remember { mutableStateOf(false) }
 
     var isGrayscaleAuditMode by remember { mutableStateOf(false) }
 
@@ -140,6 +160,7 @@ fun TranslatorScreen(
     val quickStartDismissed by ProductLifecycleRepository.quickStartDismissed.collectAsState()
     val manualQuickStartSteps by ProductLifecycleRepository.manualCompletedSteps.collectAsState()
     val retentionSnapshot by ProductLifecycleRepository.retentionSnapshot.collectAsState()
+    val contextualState by ContextualInterviewRepository.state.collectAsState()
     val downloadedPacksCount = remember(offlinePacks, regionalOfflinePacks) {
         offlinePacks.count { it.isDownloaded } + regionalOfflinePacks.count { it.isDownloaded }
     }
@@ -157,8 +178,14 @@ fun TranslatorScreen(
     var showPocketCardSheet by remember { mutableStateOf(false) }
     var showShareInviteSheet by remember { mutableStateOf(false) }
     var showFeedbackRecoveryStrip by remember { mutableStateOf(false) }
+    var lastTranslatedFingerprint by remember { mutableStateOf<TranslationRequestFingerprint?>(null) }
+    var showDuplicateGuard by remember { mutableStateOf(false) }
     var prefilledFeedbackCategory by remember { mutableStateOf(FeedbackCategory.GENERAL) }
     var prefilledFeedbackText by remember { mutableStateOf("") }
+
+    LaunchedEffect(text, sourceLanguage, targetLanguage, tone, useClassicBanglaLayout) {
+        showDuplicateGuard = false
+    }
     var recentLanguages by remember {
         val savedCodes = uxPrefs.getString("recent_language_codes", null)
         val initial = if (!savedCodes.isNullOrBlank()) {
@@ -248,15 +275,31 @@ fun TranslatorScreen(
         }
     }
 
-    fun performTranslation() {
+    fun performTranslation(forceRefresh: Boolean = false) {
         if (text.isBlank() || isTranslating) return
+        val currentSource = sourceLanguage
+        val currentTarget = if (targetLanguage == TargetLanguage.AUTO_DETECT) TargetLanguage.ENGLISH_US else targetLanguage
+        val currentSourceText = text
+        val candidateFingerprint = TranslationRequestFingerprint(
+            normalizedText = currentSourceText.trim(),
+            sourceLanguage = currentSource,
+            targetLanguage = currentTarget,
+            tone = tone,
+            isClassicBanglaLayout = useClassicBanglaLayout
+        )
+        if (!forceRefresh && result != null &&
+            ControlDynamicsRepository.isDuplicateRequest(candidateFingerprint, lastTranslatedFingerprint)
+        ) {
+            showDuplicateGuard = true
+            tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+            return
+        }
+        showDuplicateGuard = false
         coroutineScope.launch {
             isTranslating = true
             isTranslationHelpful = null
+            isGoalMatchConfirmed = false
             showFeedbackRecoveryStrip = false
-            val currentSource = sourceLanguage
-            val currentTarget = if (targetLanguage == TargetLanguage.AUTO_DETECT) TargetLanguage.ENGLISH_US else targetLanguage
-            val currentSourceText = text
             val res = GeminiTranslationService.translate(
                 banglaText = currentSourceText,
                 targetLanguage = currentTarget,
@@ -268,6 +311,7 @@ fun TranslatorScreen(
             result = res
             isTranslating = false
             if (res.translation.isNotBlank()) {
+                lastTranslatedFingerprint = candidateFingerprint
                 ProductLifecycleRepository.recordDailyPractice()
                 TranslationHistoryRepository.addEntry(
                     TranslationHistoryItem(
@@ -304,6 +348,8 @@ fun TranslatorScreen(
         ProductDecisionsRepository.init(context)
         NpdPipelineRepository.init(context)
         ProductLifecycleRepository.init(context)
+        ProcessingLevelRepository.init(context)
+        ContextualInterviewRepository.init(context)
         if (prefill == null) {
             performTranslation()
         }
@@ -316,6 +362,7 @@ fun TranslatorScreen(
             targetLanguage = prefill.targetLanguage
             onPrefillConsumed()
             performTranslation()
+            ContextualInterviewRepository.recordPhrasebookHandoffTranslation(prefill.text)
         }
     }
 
@@ -326,6 +373,7 @@ fun TranslatorScreen(
         targetLanguage = item.targetLanguage
         tone = item.tone
         isTranslationHelpful = null
+        isGoalMatchConfirmed = false
         showFeedbackRecoveryStrip = false
         result = TranslationResult(
             originalBangla = item.sourceText,
@@ -346,6 +394,7 @@ fun TranslatorScreen(
 
     fun copyToClipboard(content: String, label: String) {
         clipboardManager.setText(AnnotatedString(content))
+        tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
         copiedField = label
         coroutineScope.launch {
             delay(2500)
@@ -1238,6 +1287,7 @@ fun TranslatorScreen(
                                 .size(48.dp)
                                 .clip(CircleShape)
                                 .clickable {
+                                    tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
                                     swapRotation += 180f
                                     val resolvedOldSource = if (sourceLanguage == TargetLanguage.AUTO_DETECT) {
                                         result?.sourceLanguage?.takeIf { it != TargetLanguage.AUTO_DETECT }
@@ -1893,8 +1943,18 @@ fun TranslatorScreen(
                                 .minimumInteractiveComponentSize()
                                 .heightIn(min = 56.dp)
                                 .clickable {
-                                    tone = t
-                                    performTranslation()
+                                    tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                    if (tone == t && result != null && text.isNotBlank()) {
+                                        Toast.makeText(context, "Already using ${t.label} tone", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        tone = t
+                                        performTranslation()
+                                        ContextualInterviewRepository.recordTranslatorToneShift(
+                                            sourceText = text,
+                                            targetLanguageLabel = targetLanguage.displayName,
+                                            toneLabel = t.label
+                                        )
+                                    }
                                 }
                                 .testTag("tone_chip_${t.id}"),
                             shape = RoundedCornerShape(12.dp),
@@ -1937,10 +1997,40 @@ fun TranslatorScreen(
                 }
             }
 
+            ToneThresholdGuideCard(
+                themePrimary = themePrimary,
+                themeDark = themeDark,
+                onToggleTick = { tactile.trigger(TactileCueProfile.LIGHT_SELECTION) }
+            )
+
+            // Live Pre-Translation Execution Plan & Tone Preview Pill
+            val executionPreview = remember(text, sourceLanguage, targetLanguage, tone, downloadedPacksCount) {
+                ActionCycleRepository.buildExecutionPreview(
+                    text = text,
+                    sourceLanguage = sourceLanguage,
+                    targetLanguage = targetLanguage,
+                    tone = tone,
+                    downloadedPacksCount = downloadedPacksCount
+                )
+            }
+            ExecutionPreviewPill(
+                preview = executionPreview,
+                themePrimary = themePrimary,
+                themeDark = themeDark,
+                onApplySuggestedTone = { nextTone ->
+                    tone = nextTone
+                    performTranslation()
+                    Toast.makeText(context, "Switched to ${nextTone.label} tone", Toast.LENGTH_SHORT).show()
+                }
+            )
+
             // 4. PRIMARY TRANSLATE ACTION (Result appears immediately below!)
             val isTranslateAfforded = text.isNotBlank() && !isTranslating
             Button(
-                onClick = { performTranslation() },
+                onClick = {
+                    tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
+                    performTranslation()
+                },
                 enabled = isTranslateAfforded,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2001,6 +2091,25 @@ fun TranslatorScreen(
                         fontWeight = FontWeight.Bold
                     )
                 }
+            }
+
+            AnimatedVisibility(
+                visible = showDuplicateGuard,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                DuplicateTranslationGuardBanner(
+                    themePrimary = themePrimary,
+                    themeDark = themeDark,
+                    onForceRefresh = {
+                        tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
+                        performTranslation(forceRefresh = true)
+                    },
+                    onDismiss = {
+                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                        showDuplicateGuard = false
+                    }
+                )
             }
 
             // Shimmer Loading Signifier
@@ -2243,6 +2352,89 @@ fun TranslatorScreen(
                                     }
                                 }
 
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                val cardReliabilityReport = remember(currentResult, offlinePacks) {
+                                    ServiceCharacteristicsRepository.evaluateTranslationReliability(currentResult)
+                                }
+                                val engineClarity = remember(cardReliabilityReport) {
+                                    MentalModelRepository.buildEngineClarity(cardReliabilityReport)
+                                }
+                                EngineTransparencyBanner(
+                                    clarity = engineClarity,
+                                    onRetryWithAi = {
+                                        tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
+                                        performTranslation()
+                                    },
+                                    onOpenOfflinePacks = {
+                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                        showOfflinePacksSheet = true
+                                    }
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                val evaluationSnapshot = remember(currentResult, isGoalMatchConfirmed) {
+                                    ActionCycleRepository.buildEvaluationSnapshot(
+                                        result = currentResult,
+                                        isGoalConfirmed = isGoalMatchConfirmed
+                                    )
+                                }
+                                GoalMatchCheckStrip(
+                                    evaluation = evaluationSnapshot,
+                                    themePrimary = themePrimary,
+                                    themeDark = themeDark,
+                                    onConfirmGoalMatch = {
+                                        val nextConfirmed = !isGoalMatchConfirmed
+                                        isGoalMatchConfirmed = nextConfirmed
+                                        if (nextConfirmed) {
+                                            tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
+                                            isTranslationHelpful = true
+                                            showFeedbackRecoveryStrip = false
+                                            ProcessingLevelRepository.recordGoalMatchConfirmation()
+                                            FeedbackRepository.submitFeedback(
+                                                com.example.banglatranslator.model.UserFeedback(
+                                                    rating = 5,
+                                                    category = com.example.banglatranslator.model.FeedbackCategory.TRANSLATION_QUALITY,
+                                                    feedbackText = "Confirmed intent & tone match",
+                                                    sourceContext = text,
+                                                    translationContext = currentResult.translation
+                                                )
+                                            )
+                                            Toast.makeText(context, "Confirmed: fits your communication intent!", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onCompareAlternateTone = { altTone ->
+                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                        tone = altTone
+                                        isGoalMatchConfirmed = false
+                                        performTranslation()
+                                        Toast.makeText(context, "Comparing ${altTone.label} tone…", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                val causalChain = remember(currentResult) {
+                                    CausalStoryRepository.buildCausalChain(currentResult)
+                                }
+                                MultiFactorCausalChainCard(
+                                    chain = causalChain,
+                                    themePrimary = themePrimary,
+                                    themeDark = themeDark,
+                                    onTryCounterfactualTone = { nextTone ->
+                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                        tone = nextTone
+                                        isGoalMatchConfirmed = false
+                                        performTranslation()
+                                        Toast.makeText(
+                                            context,
+                                            "Switched to ${nextTone.label} to show how phrasing shifts",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+
                                 Spacer(modifier = Modifier.height(14.dp))
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -2445,6 +2637,65 @@ fun TranslatorScreen(
                                     onDismiss = { showFeedbackRecoveryStrip = false }
                                 )
                             }
+                        }
+
+                        val translatorCheckInPrompt = contextualState.activePrompt?.takeIf {
+                            it.surface == ContextualObservationSurface.TRANSLATOR && !contextualState.isBusyPaused
+                        }
+                        AnimatedVisibility(
+                            visible = translatorCheckInPrompt != null,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            translatorCheckInPrompt?.let { prompt ->
+                                ContextualCheckInCard(
+                                    prompt = prompt,
+                                    themePrimary = themePrimary,
+                                    themeDark = themeDark,
+                                    onSelectOption = { option ->
+                                        tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
+                                        ContextualInterviewRepository.submitQuickAnswer(
+                                            option = option,
+                                            sourceContext = text,
+                                            translationContext = currentResult.translation
+                                        )
+                                        Toast.makeText(context, option.confirmationMessage, Toast.LENGTH_SHORT).show()
+                                    },
+                                    onSkipOnce = {
+                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                        ContextualInterviewRepository.dismissCurrentPrompt()
+                                    },
+                                    onPauseBusyNow = {
+                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                        ContextualInterviewRepository.pauseForBusyNow()
+                                        Toast.makeText(
+                                            context,
+                                            "Got it — check-ins paused so you can focus",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = contextualState.isBusyPaused,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            CheckInsPausedStatusPill(
+                                themePrimary = themePrimary,
+                                themeDark = themeDark,
+                                onResumeClick = {
+                                    tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                    ContextualInterviewRepository.resumeCheckIns()
+                                    Toast.makeText(
+                                        context,
+                                        "Optional quick check-ins resumed",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            )
                         }
 
                         // Literal Card

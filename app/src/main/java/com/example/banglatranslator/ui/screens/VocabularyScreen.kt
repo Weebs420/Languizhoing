@@ -39,12 +39,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.banglatranslator.data.ControlDynamicsRepository
 import com.example.banglatranslator.data.FlashcardSrsRepository
+import com.example.banglatranslator.data.ProcessingLevelRepository
 import com.example.banglatranslator.data.ProductLifecycleRepository
 import com.example.banglatranslator.data.VocabularyRepository
 import com.example.banglatranslator.model.FlashcardRating
+import com.example.banglatranslator.model.TactileCueProfile
 import com.example.banglatranslator.model.VocabularyEntry
 import com.example.banglatranslator.ui.components.DailyStreakMilestoneCard
+import com.example.banglatranslator.ui.components.FlashcardSchedulingNoteCard
+import com.example.banglatranslator.ui.components.ReflectiveLearningRecapCard
+import com.example.banglatranslator.ui.components.StudyPacingNudgeCard
+import com.example.banglatranslator.ui.components.rememberTactileFeedbackController
 import com.example.banglatranslator.ui.theme.*
 
 @Composable
@@ -56,6 +63,7 @@ fun VocabularyScreen(
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
+    val tactile = rememberTactileFeedbackController()
 
     var selectedCefr by remember { mutableStateOf<String?>(null) }
     var selectedList by remember { mutableStateOf<String?>(null) }
@@ -67,6 +75,7 @@ fun VocabularyScreen(
     LaunchedEffect(Unit) {
         FlashcardSrsRepository.init(context)
         ProductLifecycleRepository.init(context)
+        ProcessingLevelRepository.init(context)
     }
 
     LaunchedEffect(initialFlashcardMode) {
@@ -79,6 +88,15 @@ fun VocabularyScreen(
     val srsProgress by FlashcardSrsRepository.progressMap.collectAsState()
     val totalReviews by FlashcardSrsRepository.totalReviews.collectAsState()
     val retentionSnapshot by ProductLifecycleRepository.retentionSnapshot.collectAsState()
+    val goalMatchConfirmations by ProcessingLevelRepository.goalMatchConfirmations.collectAsState()
+    val learningRecap = remember(retentionSnapshot, srsProgress, totalReviews, goalMatchConfirmations) {
+        ProcessingLevelRepository.buildRecapSnapshot(
+            retention = retentionSnapshot,
+            srsProgress = srsProgress,
+            totalFlashcardReviews = totalReviews,
+            goalMatchConfirmations = goalMatchConfirmations
+        )
+    }
 
     val cefrFilters = listOf(null to "All", "A1" to "A1", "A2" to "A2", "B1" to "B1", "B2" to "B2", "C1" to "C1")
     val listFilters = listOf(null to "Both", "3000" to "Oxford 3000", "5000" to "Oxford 5000")
@@ -333,10 +351,21 @@ fun VocabularyScreen(
                         DailyStreakMilestoneCard(
                             snapshot = retentionSnapshot,
                             onPrimaryAction = {
+                                tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
                                 isFlashcardMode = true
                                 reviewAllOverride = false
                             },
                             primaryActionLabel = "Review ${dueCards.size} Due Flashcard(s)"
+                        )
+                    }
+                    item(key = "vocab_reflective_recap_card") {
+                        ReflectiveLearningRecapCard(
+                            recap = learningRecap,
+                            onActionClick = {
+                                tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
+                                isFlashcardMode = true
+                                reviewAllOverride = dueCards.isEmpty()
+                            }
                         )
                     }
                 }
@@ -347,6 +376,7 @@ fun VocabularyScreen(
                             .clickable {
                                 val copyText = "${item.word} — ${item.banglaMeaning}"
                                 clipboardManager.setText(AnnotatedString(copyText))
+                                tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
                                 copiedId = item.id
                                 Toast.makeText(context, "Copied word", Toast.LENGTH_SHORT).show()
                             }
@@ -554,9 +584,14 @@ private fun FlashcardReviewContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val tactile = rememberTactileFeedbackController()
     val activeDeck = if (reviewAllOverride) filteredList else dueCards
     val currentCard = activeDeck.firstOrNull()
     var isFlipped by remember(currentCard?.id) { mutableStateOf(false) }
+    var sessionReviewCount by remember { mutableIntStateOf(0) }
+    val pacingSnapshot = remember(sessionReviewCount) {
+        ControlDynamicsRepository.evaluateStudyPacing(sessionReviewCount)
+    }
 
     Column(
         modifier = modifier
@@ -593,6 +628,12 @@ private fun FlashcardReviewContent(
                 )
             }
         }
+
+        FlashcardSchedulingNoteCard(
+            onToggleTick = { tactile.trigger(TactileCueProfile.LIGHT_SELECTION) }
+        )
+
+        StudyPacingNudgeCard(pacing = pacingSnapshot)
 
         if (currentCard == null) {
             Card(
@@ -860,6 +901,13 @@ private fun FlashcardReviewContent(
                                 .heightIn(min = 56.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
+                                    val profile = when (rating) {
+                                        FlashcardRating.AGAIN -> TactileCueProfile.GENTLE_CORRECTION
+                                        FlashcardRating.EASY -> TactileCueProfile.OUTCOME_SUCCESS
+                                        else -> TactileCueProfile.EXECUTION_CONFIRM
+                                    }
+                                    tactile.trigger(profile)
+                                    sessionReviewCount++
                                     FlashcardSrsRepository.recordReview(currentCard.id, rating)
                                     isFlipped = false
                                 }
