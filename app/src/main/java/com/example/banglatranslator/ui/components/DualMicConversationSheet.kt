@@ -19,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.GeminiTranslationService
 import com.example.banglatranslator.model.ConversationTurn
+import com.example.banglatranslator.model.TactileCueProfile
 import com.example.banglatranslator.model.TargetLanguage
 import com.example.banglatranslator.model.Tone
 import com.example.banglatranslator.ui.theme.TealDark
@@ -45,6 +48,7 @@ fun DualMicConversationSheet(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val tactile = rememberTactileFeedbackController()
 
     var speakerALang by remember {
         mutableStateOf(
@@ -60,18 +64,33 @@ fun DualMicConversationSheet(
     var rotateTopSpeaker by remember { mutableStateOf(false) }
     var autoSpeakReplies by remember { mutableStateOf(true) }
     var isTranslatingTurn by remember { mutableStateOf(false) }
+    var turnElapsedMs by remember { mutableLongStateOf(0L) }
     var turns by remember { mutableStateOf<List<ConversationTurn>>(emptyList()) }
+
+    LaunchedEffect(isTranslatingTurn) {
+        if (isTranslatingTurn) {
+            turnElapsedMs = 0L
+            while (true) {
+                kotlinx.coroutines.delay(100L)
+                turnElapsedMs += 100L
+            }
+        } else {
+            turnElapsedMs = 0L
+        }
+    }
     var activeLangPickerSide by remember { mutableStateOf<String?>(null) }
     var manualDraft by remember { mutableStateOf("") }
     var manualSpeakerSide by remember { mutableStateOf("B") }
+    val manualInputFocusRequester = remember { FocusRequester() }
 
     fun submitUtterance(side: String, spokenText: String) {
         val clean = spokenText.trim()
-        if (clean.isBlank()) return
+        if (clean.isBlank() || isTranslatingTurn) return
         val src = if (side == "A") speakerALang else speakerBLang
         val dst = if (side == "A") speakerBLang else speakerALang
+        isTranslatingTurn = true
+        tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
         coroutineScope.launch {
-            isTranslatingTurn = true
             val res = GeminiTranslationService.translate(
                 banglaText = clean,
                 targetLanguage = dst,
@@ -197,12 +216,15 @@ fun DualMicConversationSheet(
                 speakerLabel = "Partner (Speaker A)",
                 language = speakerALang,
                 isActiveMic = voiceController.isListening && activeMicSide == "A",
+                isBusy = isTranslatingTurn,
                 accentColor = Color(0xFF0369A1),
                 modifier = Modifier
                     .fillMaxWidth()
                     .rotate(if (rotateTopSpeaker) 180f else 0f),
                 onPickLanguage = { activeLangPickerSide = "A" },
                 onMicClick = {
+                    if (isTranslatingTurn) return@SpeakerMicPanel
+                    tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
                     if (voiceController.isListening && activeMicSide == "A") {
                         voiceController.stopListening()
                         activeMicSide = null
@@ -253,36 +275,93 @@ fun DualMicConversationSheet(
 
                     voiceController.errorMessage?.let { err ->
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("dual_mic_voice_error_bar")
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = "$err You can type below anytime.",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(
-                                    onClick = { voiceController.clearError() },
-                                    modifier = Modifier.size(48.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Dismiss")
+                                    Text(
+                                        text = err,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = { voiceController.clearError() },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "Dismiss",
+                                            tint = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                    }
+                                }
+                                FilledTonalButton(
+                                    onClick = {
+                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                        voiceController.clearError()
+                                        runCatching { manualInputFocusRequester.requestFocus() }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("dual_mic_type_instead_btn")
+                                ) {
+                                    Icon(Icons.Default.Keyboard, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Type Instead", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
 
                     if (isTranslatingTurn) {
-                        LinearProgressIndicator(
+                        val elapsedTenths = turnElapsedMs / 100L
+                        val elapsedText = "${elapsedTenths / 10}.${elapsedTenths % 10}s"
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            color = TealPrimary
-                        )
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp)),
+                                color = TealPrimary,
+                                trackColor = TealPrimary.copy(alpha = 0.16f)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Got it — translating message…",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TealPrimary
+                                )
+                                Text(
+                                    text = if (turnElapsedMs < 800L) "Usually ~1–2s" else "$elapsedText elapsed",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
 
                     if (turns.isEmpty()) {
@@ -406,27 +485,41 @@ fun DualMicConversationSheet(
                             },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(manualInputFocusRequester)
                         )
                         IconButton(
                             onClick = {
-                                if (manualDraft.isNotBlank()) {
+                                if (!isTranslatingTurn && manualDraft.isNotBlank()) {
                                     val msg = manualDraft
                                     manualDraft = ""
                                     submitUtterance(manualSpeakerSide, msg)
                                 }
                             },
+                            enabled = !isTranslatingTurn && manualDraft.isNotBlank(),
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .background(TealPrimary)
+                                .background(
+                                    if (!isTranslatingTurn && manualDraft.isNotBlank()) TealPrimary
+                                    else TealPrimary.copy(alpha = 0.45f)
+                                )
                                 .testTag("conversation_manual_send_btn")
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = "Send turn",
-                                tint = Color.White
-                            )
+                            if (isTranslatingTurn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = "Send turn",
+                                    tint = Color.White
+                                )
+                            }
                         }
                     }
                 }
@@ -437,12 +530,15 @@ fun DualMicConversationSheet(
                 speakerLabel = "You (Speaker B)",
                 language = speakerBLang,
                 isActiveMic = voiceController.isListening && activeMicSide == "B",
+                isBusy = isTranslatingTurn,
                 accentColor = TealPrimary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 20.dp),
                 onPickLanguage = { activeLangPickerSide = "B" },
                 onMicClick = {
+                    if (isTranslatingTurn) return@SpeakerMicPanel
+                    tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
                     if (voiceController.isListening && activeMicSide == "B") {
                         voiceController.stopListening()
                         activeMicSide = null
@@ -501,6 +597,7 @@ private fun SpeakerMicPanel(
     speakerLabel: String,
     language: TargetLanguage,
     isActiveMic: Boolean,
+    isBusy: Boolean = false,
     accentColor: Color,
     modifier: Modifier = Modifier,
     onPickLanguage: () -> Unit,
@@ -559,22 +656,37 @@ private fun SpeakerMicPanel(
 
             Button(
                 onClick = onMicClick,
+                enabled = !isBusy,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isActiveMic) MaterialTheme.colorScheme.error else accentColor
+                    containerColor = if (isActiveMic) MaterialTheme.colorScheme.error else accentColor,
+                    disabledContainerColor = accentColor.copy(alpha = 0.5f),
+                    disabledContentColor = Color.White
                 ),
                 modifier = Modifier
                     .heightIn(min = 52.dp)
                     .testTag("${testTagPrefix}_mic_btn")
             ) {
-                Icon(
-                    imageVector = if (isActiveMic) Icons.Default.Stop else Icons.Default.Mic,
-                    contentDescription = if (isActiveMic) "Stop listening" else "Speak",
-                    modifier = Modifier.size(20.dp)
-                )
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (isActiveMic) Icons.Default.Stop else Icons.Default.Mic,
+                        contentDescription = if (isActiveMic) "Stop listening" else "Speak",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isActiveMic) "Listening…" else "Speak",
+                    text = when {
+                        isBusy -> "Working…"
+                        isActiveMic -> "Listening…"
+                        else -> "Speak"
+                    },
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
                 )

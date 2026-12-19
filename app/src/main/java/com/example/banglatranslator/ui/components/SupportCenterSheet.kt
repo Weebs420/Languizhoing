@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.ProductDecisionsRepository
+import com.example.banglatranslator.data.PromotionalMixRepository
 import com.example.banglatranslator.model.DisplayDensityMode
 import com.example.banglatranslator.model.SupportActionTarget
 import com.example.banglatranslator.ui.theme.TealDark
@@ -42,10 +45,15 @@ fun SupportCenterBottomSheet(
     feedbackCount: Int = 0,
     shareCount: Int = 0,
     onAction: (SupportActionTarget) -> Unit,
+    onOpenCommunicationInspector: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val articles = ProductDecisionsRepository.supportArticles
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        PromotionalMixRepository.init(context)
+    }
+    val emailDigest by PromotionalMixRepository.emailDigest.collectAsState()
     val rulesPrefs = remember {
         context.applicationContext.getSharedPreferences("bhasha_rules_prefs", Context.MODE_PRIVATE)
     }
@@ -336,6 +344,28 @@ fun SupportCenterBottomSheet(
                     }
                 }
             }
+
+            // 8-Element Communication Process Reference Card
+            CommunicationProcessGuideCard(
+                onOpenLiveInspector = onOpenCommunicationInspector
+            )
+
+            // Public Relations: Press Kit & Community Story Highlights
+            PressKitHighlightsCard()
+
+            // Direct / Digital Marketing: Opt-In Weekly Slang & Idiom Email Digest
+            WeeklySlangDigestCard(
+                digestState = emailDigest,
+                onSubscribe = { email, topics ->
+                    PromotionalMixRepository.subscribeDigest(email, topics)
+                },
+                onUpdateTopics = { topics ->
+                    PromotionalMixRepository.updateDigestTopics(topics)
+                },
+                onUnsubscribe = {
+                    PromotionalMixRepository.unsubscribeDigest()
+                }
+            )
         }
     }
 }

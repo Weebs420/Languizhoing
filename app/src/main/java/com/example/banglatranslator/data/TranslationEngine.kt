@@ -722,7 +722,11 @@ object TranslationEngine {
         }.trim()
     }
 
-    fun detectLanguage(text: String): TargetLanguage {
+    /**
+     * Detects non-Latin scripts deterministically so UI recovery prompts never misfire
+     * on romanized Banglish written in Latin characters.
+     */
+    fun detectUnambiguousScriptLanguage(text: String): TargetLanguage? {
         if (text.any { it in '\u0980'..'\u09FF' }) return TargetLanguage.BANGLA
         if (text.any { it in '\u0900'..'\u097F' }) return TargetLanguage.HINDI
         if (text.any { it in '\u0600'..'\u06FF' }) {
@@ -736,6 +740,11 @@ object TranslationEngine {
         if (text.any { it in '\uAC00'..'\uD7AF' }) return TargetLanguage.KOREAN
         if (text.any { it in '\u4E00'..'\u9FFF' }) return TargetLanguage.CHINESE
         if (text.any { it in '\u0400'..'\u04FF' }) return TargetLanguage.RUSSIAN
+        return null
+    }
+
+    fun detectLanguage(text: String): TargetLanguage {
+        detectUnambiguousScriptLanguage(text)?.let { return it }
 
         val lower = text.lowercase()
         if (lower.contains("¿") || lower.contains("¡") || lower.contains("hola") || lower.contains("gracias") || lower.contains("cómo estás") || lower.contains("buenos días")) {

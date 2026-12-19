@@ -25,10 +25,10 @@ object ControlDynamicsRepository {
         ),
         ControlDynamicsSpec(
             pillar = ControlOvershootPillar.CONTROL_OVERSHOOT_EFFORT,
-            thermostatAnalogy = "Repeatedly adjusting a control while waiting triggers overshoot swings, wasted effort, and energy waste.",
-            bhashaAiFix = "TranslationRequestFingerprint blocks identical Translate re-taps with DuplicateTranslationGuardBanner while offering an explicit refresh option.",
-            targetSurface = "Translator Primary CTA & Tone Chips",
-            efficiencyMetric = "Eliminated duplicate Cloud AI requests & dead effort."
+            thermostatAnalogy = "Delayed feedback leads users to assume a press was missed and repeat it, unaware every press was queued.",
+            bhashaAiFix = "Immediate haptics + loading spinners + re-tap guards across Translate (TranslationRequestFingerprint), Listen audio (isPreparingAudio), and Dual-Mic Send/Mic controls.",
+            targetSurface = "Translator CTA, Audio Listen & Dual-Mic Controls",
+            efficiencyMetric = "Eliminated duplicate Cloud AI, TTS, and conversation-turn requests."
         ),
         ControlDynamicsSpec(
             pillar = ControlOvershootPillar.STEADY_ENERGY_SAVING,
@@ -72,31 +72,51 @@ object ControlDynamicsRepository {
             candidate.isClassicBanglaLayout == lastCompleted.isClassicBanglaLayout
     }
 
-    fun evaluateStudyPacing(sessionReviews: Int): StudyPacingSnapshot {
+    fun evaluateStudyPacing(
+        sessionReviews: Int,
+        targetRoundSize: Int = 7
+    ): StudyPacingSnapshot {
+        if (targetRoundSize <= 0) {
+            return when {
+                sessionReviews <= 0 -> StudyPacingSnapshot(
+                    stage = StudyPacingStage.READY,
+                    sessionReviews = 0,
+                    headline = "Open session — your own pace",
+                    guidance = "No round limit active. Review as many words as feel comfortable and stop anytime."
+                )
+                else -> StudyPacingSnapshot(
+                    stage = StudyPacingStage.STEADY_GROOVE,
+                    sessionReviews = sessionReviews,
+                    headline = "Free flow ($sessionReviews reviewed)",
+                    guidance = "No cap selected—switch to 5, 7, or 12 above whenever you want bite-sized checkpoints."
+                )
+            }
+        }
+        val secondThreshold = targetRoundSize * 2
         return when {
             sessionReviews <= 0 -> StudyPacingSnapshot(
                 stage = StudyPacingStage.READY,
                 sessionReviews = 0,
-                headline = "Steady pace works best",
-                guidance = "Aim for 5–8 cards today—short, consistent sessions beat cramming all at once."
+                headline = "Round of $targetRoundSize ready",
+                guidance = "Adjust the round size above anytime (5, 7, 12, or All) to match your energy and focus."
             )
-            sessionReviews < 8 -> StudyPacingSnapshot(
+            sessionReviews < targetRoundSize -> StudyPacingSnapshot(
                 stage = StudyPacingStage.STEADY_GROOVE,
                 sessionReviews = sessionReviews,
-                headline = "In a steady groove ($sessionReviews reviewed)",
-                guidance = "Nice rhythm—${8 - sessionReviews} more card(s) reaches today's 8-card memory sweet spot."
+                headline = "In a steady groove ($sessionReviews/$targetRoundSize)",
+                guidance = "Nice rhythm—${targetRoundSize - sessionReviews} more card(s) completes this round."
             )
-            sessionReviews < 15 -> StudyPacingSnapshot(
+            sessionReviews < secondThreshold -> StudyPacingSnapshot(
                 stage = StudyPacingStage.SWEET_SPOT_REACHED,
                 sessionReviews = sessionReviews,
-                headline = "Daily sweet spot reached ($sessionReviews reviewed)",
-                guidance = "Great place to lock in today's words! Stopping on a win keeps your energy high for tomorrow."
+                headline = "Round complete ($sessionReviews reviewed)",
+                guidance = "Great place to lock in what you practiced! Pause anytime or continue into your next round."
             )
             else -> StudyPacingSnapshot(
                 stage = StudyPacingStage.REST_RECOMMENDED,
                 sessionReviews = sessionReviews,
-                headline = "Strong marathon ($sessionReviews reviewed) — pause anytime",
-                guidance = "Your brain consolidates words best between sessions. Feel free to wrap up today and return fresh tomorrow."
+                headline = "Strong session ($sessionReviews reviewed) — pause anytime",
+                guidance = "Your brain consolidates words best between sessions. Feel free to wrap up or keep going at your own pace."
             )
         }
     }

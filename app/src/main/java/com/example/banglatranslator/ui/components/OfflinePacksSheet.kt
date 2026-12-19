@@ -317,15 +317,29 @@ fun OfflinePacksBottomSheet(
                                 )
 
                                 if (regPack.isInstalling) {
-                                    LinearProgressIndicator(
-                                        progress = { regPack.installProgress },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(3.dp)),
-                                        color = TealPrimary,
-                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                                    )
+                                    val stageHint = when {
+                                        regPack.installProgress <= 0.25f -> "Preparing pack · < 1s left"
+                                        regPack.installProgress <= 0.50f -> "Saving phrases · < 1s left"
+                                        regPack.installProgress <= 0.75f -> "Indexing for offline use · almost done"
+                                        else -> "Finishing up…"
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        LinearProgressIndicator(
+                                            progress = { regPack.installProgress },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(3.dp)),
+                                            color = TealPrimary,
+                                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                        )
+                                        Text(
+                                            text = stageHint,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = TealPrimary
+                                        )
+                                    }
                                 }
 
                                 // Sample Regional Dialect Previews
@@ -523,15 +537,29 @@ fun OfflinePacksBottomSheet(
                             }
 
                             if (pack.isInstalling) {
-                                LinearProgressIndicator(
-                                    progress = { pack.installProgress },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(3.dp)),
-                                    color = TealPrimary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                                )
+                                val stageHint = when {
+                                    pack.installProgress <= 0.25f -> "Preparing pack · < 1s left"
+                                    pack.installProgress <= 0.50f -> "Saving phrases · < 1s left"
+                                    pack.installProgress <= 0.75f -> "Indexing for offline use · almost done"
+                                    else -> "Finishing up…"
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    LinearProgressIndicator(
+                                        progress = { pack.installProgress },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(3.dp)),
+                                        color = TealPrimary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                    Text(
+                                        text = stageHint,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = TealPrimary
+                                    )
+                                }
                             }
                         }
                     }

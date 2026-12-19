@@ -34,9 +34,13 @@ import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.CoachingRepository
 import com.example.banglatranslator.data.ConsumerClassificationRepository
 import com.example.banglatranslator.data.IntroPricingRepository
+import com.example.banglatranslator.data.PromotionalMixRepository
+import com.example.banglatranslator.data.PushPullStrategyRepository
 import com.example.banglatranslator.model.BillingCycle
 import com.example.banglatranslator.model.CoachingTier
 import com.example.banglatranslator.model.CurrencyRegion
+import com.example.banglatranslator.ui.components.LimitedTimePromoOfferCard
+import com.example.banglatranslator.ui.components.PartnerBulkCalculatorCard
 import com.example.banglatranslator.ui.components.SampleLessonPreviewSheet
 import com.example.banglatranslator.ui.components.SampleLessonPreviewTriggerCard
 import com.example.banglatranslator.ui.theme.TealAccent
@@ -50,6 +54,14 @@ fun PricingScreen(
     onPlanSelected: (CoachingTier) -> Unit = {}
 ) {
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        PromotionalMixRepository.init(context)
+        PushPullStrategyRepository.init(context)
+    }
+    val promoOffer by PromotionalMixRepository.promoOffer.collectAsState()
+    val bulkCalcRole by PushPullStrategyRepository.selectedCalcRole.collectAsState()
+    val bulkCalcTierId by PushPullStrategyRepository.selectedCalcTierId.collectAsState()
+    val bulkCalcSeats by PushPullStrategyRepository.selectedCalcSeats.collectAsState()
     var selectedRegion by remember { mutableStateOf(CurrencyRegion.BANGLADESH) }
     var selectedBillingCycle by remember { mutableStateOf(BillingCycle.MONTHLY) }
     var activeTierId by remember { mutableStateOf("free") }
@@ -159,6 +171,12 @@ fun PricingScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Sales Promotion: Limited-Time Launch Discount & BOGO Friend Pass
+            LimitedTimePromoOfferCard(
+                offerState = promoOffer,
+                onClaimOffer = { PromotionalMixRepository.claimPromoOffer() }
+            )
+
             // Region / Currency Selector (Bangladesh vs International)
             Card(
                 modifier = Modifier
@@ -223,6 +241,17 @@ fun PricingScreen(
                     }
                 }
             }
+
+            // Push Channel: Teacher, Coaching Center & Campus Reseller Bulk Discount Calculator
+            PartnerBulkCalculatorCard(
+                selectedRegion = selectedRegion,
+                selectedRole = bulkCalcRole,
+                selectedTierId = bulkCalcTierId,
+                seatCount = bulkCalcSeats,
+                onSelectRole = { PushPullStrategyRepository.setCalcRole(it) },
+                onSelectTierId = { PushPullStrategyRepository.setCalcTierId(it) },
+                onChangeSeats = { PushPullStrategyRepository.setCalcSeats(it) }
+            )
 
             // Billing Cycle Toggle (Monthly vs Annual with Launch Savings)
             Card(

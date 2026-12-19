@@ -37,6 +37,7 @@ fun rememberVoiceDictationController(
     var partialTranscript by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var pendingLanguage by remember { mutableStateOf<TargetLanguage?>(null) }
+    var lastStartTimestampMs by remember { mutableLongStateOf(0L) }
 
     val isAvailable = remember(context) {
         SpeechRecognizer.isRecognitionAvailable(context)
@@ -126,6 +127,7 @@ fun rememberVoiceDictationController(
         }
         partialTranscript = ""
         errorMessage = null
+        lastStartTimestampMs = System.currentTimeMillis()
         isListening = true
         runCatching {
             activeRecognizer.startListening(intent)
@@ -154,6 +156,8 @@ fun rememberVoiceDictationController(
         errorMessage = errorMessage,
         isSpeechServiceAvailable = isAvailable && recognizer != null,
         startListening = { lang ->
+            val now = System.currentTimeMillis()
+            if (isListening || now - lastStartTimestampMs < 500L) return@VoiceDictationController
             val hasPermission = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.RECORD_AUDIO
@@ -166,6 +170,9 @@ fun rememberVoiceDictationController(
             }
         },
         stopListening = {
+            val now = System.currentTimeMillis()
+            // Ignore accidental second-tap cancellations right after mic startup
+            if (!isListening || now - lastStartTimestampMs < 500L) return@VoiceDictationController
             isListening = false
             runCatching { recognizer?.stopListening() }
         },

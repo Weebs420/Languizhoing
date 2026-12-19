@@ -1,5 +1,6 @@
 package com.example.banglatranslator.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -15,11 +16,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VolumeUp
@@ -240,6 +243,23 @@ fun VocabularyScreen(
                             tint = Color.White.copy(alpha = 0.8f)
                         )
                     },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("vocabulary_search_clear_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    tint = Color.White.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = Color.White.copy(alpha = 0.18f),
@@ -316,6 +336,7 @@ fun VocabularyScreen(
                     reviewAllOverride = false
                 },
                 onOpenInTranslator = onOpenInTranslator,
+                onExitFlashcards = { isFlashcardMode = false },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -332,17 +353,74 @@ fun VocabularyScreen(
         ) {
             if (filteredList.isEmpty()) {
                 item {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 40.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(vertical = 36.dp, horizontal = 12.dp)
+                            .testTag("vocabulary_empty_state"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = "No vocabulary items match your criteria.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Icon(
+                            imageVector = Icons.Default.SearchOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(44.dp)
                         )
+                        Text(
+                            text = "No matching words found",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (searchQuery.isNotBlank()) {
+                                "Translate it directly or reset your CEFR and list filters."
+                            } else {
+                                "Reset filters to browse the full word list."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (searchQuery.isNotBlank()) {
+                                Button(
+                                    onClick = {
+                                        tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
+                                        onOpenInTranslator(searchQuery.trim())
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("vocabulary_empty_translate_btn")
+                                ) {
+                                    Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Translate It", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                    searchQuery = ""
+                                    selectedCefr = null
+                                    selectedList = null
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("vocabulary_empty_reset_btn")
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Reset Filters", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        }
                     }
                 }
             } else {
@@ -369,7 +447,64 @@ fun VocabularyScreen(
                         )
                     }
                 }
-                items(filteredList, key = { it.id }) { item ->
+                val cefrOrder = listOf("A1", "A2", "B1", "B2", "C1")
+                val cefrLabels = mapOf(
+                    "A1" to "Beginner",
+                    "A2" to "Elementary",
+                    "B1" to "Intermediate",
+                    "B2" to "Upper-Intermediate",
+                    "C1" to "Advanced"
+                )
+                val groupedByCefr = filteredList
+                    .groupBy { it.cefr.uppercase() }
+                    .entries
+                    .sortedBy { (lvl, _) ->
+                        val idx = cefrOrder.indexOf(lvl)
+                        if (idx == -1) Int.MAX_VALUE else idx
+                    }
+                groupedByCefr.forEach { (level, entries) ->
+                    item(key = "cefr_header_$level") {
+                        val levelColor = getCefrColor(level)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, bottom = 2.dp)
+                                .testTag("cefr_group_header_$level"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = levelColor
+                                ) {
+                                    Text(
+                                        text = level,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Text(
+                                    text = cefrLabels[level] ?: "Additional",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                text = "${entries.size} ${if (entries.size == 1) "word" else "words"}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    items(entries, key = { it.id }) { item ->
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -564,6 +699,7 @@ fun VocabularyScreen(
                         }
                     }
                 }
+                }
             }
         }
         }
@@ -581,16 +717,36 @@ private fun FlashcardReviewContent(
     onEnableReviewAll: () -> Unit,
     onResetProgress: () -> Unit,
     onOpenInTranslator: (String) -> Unit,
+    onExitFlashcards: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val tactile = rememberTactileFeedbackController()
+    val vocabPrefs = remember(context) {
+        context.applicationContext.getSharedPreferences("vocab_ux_prefs", Context.MODE_PRIVATE)
+    }
+    var roundSize by remember {
+        mutableIntStateOf(vocabPrefs.getInt("flashcard_round_size", 7))
+    }
+    val roundSizeOptions = listOf(5 to "5", 7 to "7", 12 to "12", 0 to "All")
     val activeDeck = if (reviewAllOverride) filteredList else dueCards
     val currentCard = activeDeck.firstOrNull()
     var isFlipped by remember(currentCard?.id) { mutableStateOf(false) }
     var sessionReviewCount by remember { mutableIntStateOf(0) }
-    val pacingSnapshot = remember(sessionReviewCount) {
-        ControlDynamicsRepository.evaluateStudyPacing(sessionReviewCount)
+    var roundTargetCount by remember {
+        mutableIntStateOf(if (roundSize > 0) roundSize else Int.MAX_VALUE)
+    }
+    var lastRatedAtMs by remember { mutableLongStateOf(0L) }
+    val isUncapped = roundSize <= 0
+    val isRoundCheckpoint = !isUncapped && sessionReviewCount >= roundTargetCount && currentCard != null
+    val roundStart = if (isUncapped) 0 else (roundTargetCount - roundSize).coerceAtLeast(0)
+    val roundCompletedInCurrent = if (isUncapped) {
+        sessionReviewCount
+    } else {
+        (sessionReviewCount - roundStart).coerceIn(0, roundSize)
+    }
+    val pacingSnapshot = remember(sessionReviewCount, roundSize) {
+        ControlDynamicsRepository.evaluateStudyPacing(sessionReviewCount, roundSize)
     }
 
     Column(
@@ -600,6 +756,53 @@ private fun FlashcardReviewContent(
             .padding(bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Flexible Round-Size Selector (5, 7, 12, or Uncapped)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("flashcard_round_size_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "ROUND:",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            roundSizeOptions.forEach { (sizeVal, label) ->
+                val selected = roundSize == sizeVal
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                        roundSize = sizeVal
+                        vocabPrefs.edit().putInt("flashcard_round_size", sizeVal).apply()
+                        roundTargetCount = if (sizeVal > 0) {
+                            sessionReviewCount + sizeVal
+                        } else {
+                            Int.MAX_VALUE
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = TealPrimary,
+                        selectedLabelColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("flashcard_round_size_${if (sizeVal == 0) "all" else sizeVal}")
+                )
+            }
+        }
+
         // Progress Telemetry Strip
         Surface(
             shape = RoundedCornerShape(12.dp),
@@ -607,25 +810,45 @@ private fun FlashcardReviewContent(
             border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f)),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = "Reviews: $totalReviews · Mastered: $masteredCount",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TealDark
-                )
-                Text(
-                    text = if (reviewAllOverride) "Free Study (${activeDeck.size})" else "Due Now: ${dueCards.size}",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TealPrimary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isUncapped) {
+                            "Reviewed: $sessionReviewCount (Open) · Mastered: $masteredCount"
+                        } else {
+                            "Round: $roundCompletedInCurrent/$roundSize · Mastered: $masteredCount"
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TealDark
+                    )
+                    Text(
+                        text = if (reviewAllOverride) "Free Study (${activeDeck.size})" else "Due Now: ${dueCards.size}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TealPrimary
+                    )
+                }
+                if (!isUncapped) {
+                    LinearProgressIndicator(
+                        progress = { (roundCompletedInCurrent.toFloat() / roundSize.toFloat()).coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = TealPrimary,
+                        trackColor = TealPrimary.copy(alpha = 0.16f)
+                    )
+                }
             }
         }
 
@@ -635,7 +858,76 @@ private fun FlashcardReviewContent(
 
         StudyPacingNudgeCard(pacing = pacingSnapshot)
 
-        if (currentCard == null) {
+        if (isRoundCheckpoint) {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, TealPrimary.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("flashcard_round_complete_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = TealPrimary,
+                        modifier = Modifier.size(34.dp)
+                    )
+                    Text(
+                        text = "Round of $roundSize complete!",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TealDark,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "You reviewed $sessionReviewCount cards this session. Taking a quick breather helps words stick — or jump into the next short round.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
+                                roundTargetCount += roundSize
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("flashcard_next_round_btn")
+                        ) {
+                            Text("Next $roundSize Cards", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                onExitFlashcards()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("flashcard_pause_btn")
+                        ) {
+                            Text("Done for Now", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        } else if (currentCard == null) {
             Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -901,6 +1193,10 @@ private fun FlashcardReviewContent(
                                 .heightIn(min = 56.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
+                                    val now = System.currentTimeMillis()
+                                    // Prevent accidental rapid double-taps from rating the next card unintentionally
+                                    if (now - lastRatedAtMs < 500L) return@clickable
+                                    lastRatedAtMs = now
                                     val profile = when (rating) {
                                         FlashcardRating.AGAIN -> TactileCueProfile.GENTLE_CORRECTION
                                         FlashcardRating.EASY -> TactileCueProfile.OUTCOME_SUCCESS

@@ -18,11 +18,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.banglatranslator.data.PromotionalMixRepository
+import com.example.banglatranslator.data.PullShareChannel
+import com.example.banglatranslator.data.PushPullStrategyRepository
 import com.example.banglatranslator.data.ServiceCharacteristicsRepository
 import com.example.banglatranslator.model.FeedbackQuickIssueTag
 import com.example.banglatranslator.model.Tone
@@ -40,49 +44,65 @@ fun ShareInvitePreviewSheet(
     onShareInvite: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        PromotionalMixRepository.init(context)
+        PushPullStrategyRepository.init(context)
+    }
+    val promoOffer by PromotionalMixRepository.promoOffer.collectAsState()
+    val pullStats by PushPullStrategyRepository.pullStats.collectAsState()
     val templates = ServiceCharacteristicsRepository.sharePreviewTemplates
+    val campaignPreviews = PromotionalMixRepository.campaignPreviews
     val hasLiveTranslation = !currentSourceText.isNullOrBlank() && !currentTranslatedText.isNullOrBlank()
-    var useLiveTranslation by remember(hasLiveTranslation) { mutableStateOf(false) }
+    var shareMode by remember(hasLiveTranslation) { mutableIntStateOf(0) } // 0 = Examples, 1 = Live, 2 = Campaign Formats
     var selectedTemplateIndex by remember { mutableIntStateOf(0) }
+    var selectedCampaignIndex by remember { mutableIntStateOf(0) }
     var justCopied by remember { mutableStateOf(false) }
 
     val activeTemplate = templates[selectedTemplateIndex.coerceIn(0, templates.lastIndex)]
+    val activeCampaign = campaignPreviews[selectedCampaignIndex.coerceIn(0, campaignPreviews.lastIndex)]
+    val useLiveTranslation = shareMode == 1 && hasLiveTranslation
+    val useCampaignMode = shareMode == 2
 
-    val previewBadge = if (useLiveTranslation && hasLiveTranslation) {
+    val previewBadge = if (useLiveTranslation) {
         "MY LIVE TRANSLATION PREVIEW"
     } else {
         activeTemplate.badge
     }
-    val previewTitle = if (useLiveTranslation && hasLiveTranslation) {
+    val previewTitle = if (useLiveTranslation) {
         "Real Cultural Translation from Bhasha AI"
     } else {
         activeTemplate.title
     }
-    val previewSource = if (useLiveTranslation && hasLiveTranslation) {
+    val previewSource = if (useLiveTranslation) {
         currentSourceText.orEmpty().trim()
     } else {
         activeTemplate.banglaText
     }
-    val previewTarget = if (useLiveTranslation && hasLiveTranslation) {
+    val previewTarget = if (useLiveTranslation) {
         currentTranslatedText.orEmpty().trim()
     } else {
         activeTemplate.englishText
     }
-    val previewHighlight = if (useLiveTranslation && hasLiveTranslation) {
+    val previewHighlight = if (useLiveTranslation) {
         "Translated naturally with tone & cultural awareness — core translation always free on Bhasha AI."
     } else {
         activeTemplate.culturalHighlight
     }
 
-    val formattedInviteMessage = remember(previewSource, previewTarget, previewHighlight) {
-        buildString {
-            appendLine("Try Bhasha AI — Bangla & Global AI Translator:")
-            appendLine()
-            appendLine("\"$previewSource\"")
-            appendLine("-> \"$previewTarget\"")
-            appendLine()
-            appendLine(previewHighlight)
-            append("Natural idioms, slang, offline packs & urgent SOS — free core tools.")
+    val formattedInviteMessage = remember(useCampaignMode, activeCampaign, previewSource, previewTarget, previewHighlight) {
+        if (useCampaignMode) {
+            activeCampaign.shareCaption
+        } else {
+            buildString {
+                appendLine("Try Bhasha AI — Bangla & Global AI Translator:")
+                appendLine()
+                appendLine("\"$previewSource\"")
+                appendLine("-> \"$previewTarget\"")
+                appendLine()
+                appendLine(previewHighlight)
+                append("Natural idioms, slang, offline packs & urgent SOS — free core tools.")
+            }
         }
     }
 
@@ -143,40 +163,51 @@ fun ShareInvitePreviewSheet(
                 }
             }
 
-            // Source Toggle Row
+            // Source Toggle Row (3 modes: Examples, Live, Campaign Formats)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
-                    selected = !useLiveTranslation,
-                    onClick = { useLiveTranslation = false },
-                    label = { Text("Signature Examples", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                    selected = shareMode == 0,
+                    onClick = { shareMode = 0 },
+                    label = { Text("Examples", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                     leadingIcon = {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("share_mode_examples_chip")
                 )
                 FilterChip(
-                    selected = useLiveTranslation,
-                    onClick = { if (hasLiveTranslation) useLiveTranslation = true },
+                    selected = shareMode == 1,
+                    onClick = { if (hasLiveTranslation) shareMode = 1 },
                     enabled = hasLiveTranslation,
                     label = { Text("My Translation", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                     leadingIcon = {
                         Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("share_mode_live_chip")
+                )
+                FilterChip(
+                    selected = shareMode == 2,
+                    onClick = { shareMode = 2 },
+                    label = { Text("Campaign Formats", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                    leadingIcon = {
+                        Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("share_mode_campaigns_chip")
                 )
             }
 
             // Template Picker when using Signature Examples
-            AnimatedVisibility(visible = !useLiveTranslation) {
+            AnimatedVisibility(visible = shareMode == 0) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -211,8 +242,17 @@ fun ShareInvitePreviewSheet(
                 }
             }
 
-            // Styled Shareable Card Preview
-            Box(
+            // Advertising: Sponsor-free Campaign Format Preview Cards
+            AnimatedVisibility(visible = useCampaignMode) {
+                CampaignFormatPreviewSection(
+                    previews = campaignPreviews,
+                    selectedIndex = selectedCampaignIndex,
+                    onSelectIndex = { selectedCampaignIndex = it }
+                )
+            }
+
+            // Styled Shareable Card Preview (for Examples & Live modes)
+            if (!useCampaignMode) Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
@@ -330,6 +370,14 @@ fun ShareInvitePreviewSheet(
                 }
             }
 
+            // Pull Channel: Consumer Demand Pull Hub & Promo Tracker
+            ConsumerDemandPullHubCard(
+                totalShares = shareCount,
+                promoOffer = promoOffer,
+                channelStats = pullStats,
+                onClaimPromo = { PromotionalMixRepository.claimPromoOffer() }
+            )
+
             // Action Buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -338,6 +386,12 @@ fun ShareInvitePreviewSheet(
                 OutlinedButton(
                     onClick = {
                         justCopied = true
+                        val channel = when (shareMode) {
+                            1 -> PullShareChannel.LIVE_TRANSLATION
+                            2 -> PullShareChannel.CAMPAIGN_FORMATS
+                            else -> PullShareChannel.EXAMPLES
+                        }
+                        PushPullStrategyRepository.recordPullChannelShare(channel)
                         onCopyInvite(formattedInviteMessage)
                     },
                     shape = RoundedCornerShape(12.dp),
@@ -354,6 +408,12 @@ fun ShareInvitePreviewSheet(
 
                 Button(
                     onClick = {
+                        val channel = when (shareMode) {
+                            1 -> PullShareChannel.LIVE_TRANSLATION
+                            2 -> PullShareChannel.CAMPAIGN_FORMATS
+                            else -> PullShareChannel.EXAMPLES
+                        }
+                        PushPullStrategyRepository.recordPullChannelShare(channel)
                         onShareInvite(formattedInviteMessage)
                     },
                     shape = RoundedCornerShape(12.dp),

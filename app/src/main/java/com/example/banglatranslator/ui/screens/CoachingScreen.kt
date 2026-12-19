@@ -30,6 +30,8 @@ import com.example.banglatranslator.data.FlashcardSrsRepository
 import com.example.banglatranslator.data.IntroPricingRepository
 import com.example.banglatranslator.data.ProcessingLevelRepository
 import com.example.banglatranslator.data.ProductLifecycleRepository
+import com.example.banglatranslator.data.PromotionalMixRepository
+import com.example.banglatranslator.data.PushPullStrategyRepository
 import com.example.banglatranslator.data.ServiceCharacteristicsRepository
 import com.example.banglatranslator.model.BillingCycle
 import com.example.banglatranslator.model.CoachProfile
@@ -39,7 +41,11 @@ import com.example.banglatranslator.model.TactileCueProfile
 import com.example.banglatranslator.ui.components.ActiveSessionPrepBannerCard
 import com.example.banglatranslator.ui.components.CoachStandardsBannerCard
 import com.example.banglatranslator.ui.components.CoachStandardsSheet
+import com.example.banglatranslator.ui.components.ConciergeBookingBottomSheet
+import com.example.banglatranslator.ui.components.ConciergeTrialBookingCard
 import com.example.banglatranslator.ui.components.ReflectiveLearningRecapCard
+import com.example.banglatranslator.ui.components.ResellerApplicationBottomSheet
+import com.example.banglatranslator.ui.components.ResellerIncentiveCard
 import com.example.banglatranslator.ui.components.SessionPrepBookingSheet
 import com.example.banglatranslator.ui.components.rememberTactileFeedbackController
 import com.example.banglatranslator.ui.theme.TealAccent
@@ -50,6 +56,10 @@ import com.example.banglatranslator.ui.theme.TealPrimary
 @Composable
 fun CoachingScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        PromotionalMixRepository.init(context)
+        PushPullStrategyRepository.init(context)
+    }
     val tactile = rememberTactileFeedbackController()
     var selectedSubTab by remember { mutableStateOf(0) } // 0 = Plans & Pricing, 1 = 1:1 Mentors & Progress
     var selectedRegion by remember { mutableStateOf(CurrencyRegion.BANGLADESH) }
@@ -58,6 +68,10 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
     var selectedCoachForBooking by remember { mutableStateOf<CoachProfile?>(null) }
     var showPlanConfirmationDialog by remember { mutableStateOf<CoachingTier?>(null) }
     var showCoachStandardsSheet by remember { mutableStateOf(false) }
+    var showConciergeSheet by remember { mutableStateOf(false) }
+    var showResellerSheet by remember { mutableStateOf(false) }
+    val conciergeBooking by PromotionalMixRepository.conciergeBooking.collectAsState()
+    val resellerApplication by PushPullStrategyRepository.resellerApplication.collectAsState()
     val lastSavedPrep by ServiceCharacteristicsRepository.lastSavedBooking.collectAsState()
     val retentionSnapshot by ProductLifecycleRepository.retentionSnapshot.collectAsState()
     val srsProgress by FlashcardSrsRepository.progressMap.collectAsState()
@@ -695,6 +709,26 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                 onOpenFullRubric = { showCoachStandardsSheet = true }
             )
 
+            // Personal Selling: Direct 1-on-1 Concierge Trial Booking Card
+            ConciergeTrialBookingCard(
+                booking = conciergeBooking,
+                onOpenSheet = { showConciergeSheet = true },
+                onCancelBooking = {
+                    PromotionalMixRepository.cancelConciergeBooking()
+                    Toast.makeText(context, "Concierge intro request canceled", Toast.LENGTH_SHORT).show()
+                }
+            )
+
+            // Push Channel: Teacher & Campus Reseller Incentive Application Card
+            ResellerIncentiveCard(
+                application = resellerApplication,
+                onOpenSheet = { showResellerSheet = true },
+                onCancelApplication = {
+                    PushPullStrategyRepository.cancelResellerApplication()
+                    Toast.makeText(context, "Reseller application canceled", Toast.LENGTH_SHORT).show()
+                }
+            )
+
             // Latest Co-Created 1:1 Session Prep Brief (if scheduled)
             lastSavedPrep?.let { record ->
                 ActiveSessionPrepBannerCard(record = record)
@@ -985,6 +1019,30 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
     if (showCoachStandardsSheet) {
         CoachStandardsSheet(
             onDismiss = { showCoachStandardsSheet = false }
+        )
+    }
+
+    if (showConciergeSheet) {
+        ConciergeBookingBottomSheet(
+            existingBooking = conciergeBooking,
+            onSave = { goal, slot, channel, note ->
+                PromotionalMixRepository.saveConciergeBooking(goal, slot, channel, note)
+                showConciergeSheet = false
+                Toast.makeText(context, "1-on-1 intro request saved on device", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showConciergeSheet = false }
+        )
+    }
+
+    if (showResellerSheet) {
+        ResellerApplicationBottomSheet(
+            existing = resellerApplication,
+            onSave = { role, org, seats, incentive, contact, note ->
+                PushPullStrategyRepository.saveResellerApplication(role, org, seats, incentive, contact, note)
+                showResellerSheet = false
+                Toast.makeText(context, "Partner application saved on device", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showResellerSheet = false }
         )
     }
 }

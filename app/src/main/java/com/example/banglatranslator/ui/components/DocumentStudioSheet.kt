@@ -57,7 +57,20 @@ fun DocumentStudioBottomSheet(
     }
     var tone by remember { mutableStateOf(initialTone) }
     var isTranslating by remember { mutableStateOf(false) }
+    var completedParagraphs by remember { mutableIntStateOf(0) }
+    var totalParagraphs by remember { mutableIntStateOf(0) }
+    var docElapsedMs by remember { mutableLongStateOf(0L) }
     var translatedParagraphs by remember { mutableStateOf<List<DocumentParagraphTranslation>>(emptyList()) }
+
+    LaunchedEffect(isTranslating) {
+        if (isTranslating) {
+            docElapsedMs = 0L
+            while (true) {
+                kotlinx.coroutines.delay(100L)
+                docElapsedMs += 100L
+            }
+        }
+    }
 
     val quickTargetOptions = remember {
         listOf(
@@ -88,6 +101,9 @@ fun DocumentStudioBottomSheet(
         if (paragraphs.isEmpty() || isTranslating) return
         coroutineScope.launch {
             isTranslating = true
+            completedParagraphs = 0
+            totalParagraphs = paragraphs.size
+            translatedParagraphs = emptyList()
             val outputs = mutableListOf<DocumentParagraphTranslation>()
             paragraphs.forEachIndexed { idx, para ->
                 val res = GeminiTranslationService.translate(
@@ -109,8 +125,9 @@ fun DocumentStudioBottomSheet(
                         reliabilityScore = reliability.reliabilityScore
                     )
                 )
+                completedParagraphs = idx + 1
+                translatedParagraphs = outputs.toList()
             }
-            translatedParagraphs = outputs
             isTranslating = false
         }
     }
@@ -292,7 +309,11 @@ fun DocumentStudioBottomSheet(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Translating paragraphs…", fontWeight = FontWeight.Bold)
+                    val activeSection = (completedParagraphs + 1).coerceAtMost(totalParagraphs.coerceAtLeast(1))
+                    Text(
+                        text = "Translating section $activeSection of ${totalParagraphs.coerceAtLeast(1)}…",
+                        fontWeight = FontWeight.Bold
+                    )
                 } else {
                     Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
@@ -300,6 +321,62 @@ fun DocumentStudioBottomSheet(
                         text = "Translate ${splitParagraphs(docText).size.coerceAtLeast(1)} Paragraphs → ${targetLang.displayName}",
                         fontWeight = FontWeight.Bold
                     )
+                }
+            }
+
+            if (isTranslating && totalParagraphs > 0) {
+                val fraction = (completedParagraphs.toFloat() / totalParagraphs.toFloat()).coerceIn(0.05f, 1f)
+                val pct = ((completedParagraphs.toFloat() / totalParagraphs.toFloat()) * 100).toInt()
+                val remainingCount = (totalParagraphs - completedParagraphs).coerceAtLeast(0)
+                val etaLabel = when {
+                    remainingCount == 0 -> "Finishing up…"
+                    completedParagraphs == 0 -> "~${((totalParagraphs * 15) + 9) / 10}s est."
+                    else -> {
+                        val avgMsPerPara = (docElapsedMs / completedParagraphs).coerceAtLeast(400L)
+                        val etaSec = ((avgMsPerPara * remainingCount) + 999L) / 1000L
+                        "~${etaSec.coerceAtLeast(1L)}s left"
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.3f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("doc_studio_progress_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Completed $completedParagraphs of $totalParagraphs sections ($pct%)",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TealDark
+                            )
+                            Text(
+                                text = etaLabel,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TealPrimary
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp)),
+                            color = TealPrimary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    }
                 }
             }
 

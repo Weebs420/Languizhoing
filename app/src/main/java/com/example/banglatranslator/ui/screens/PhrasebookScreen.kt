@@ -17,8 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
@@ -72,16 +75,22 @@ fun PhrasebookScreen(
         ContextualInterviewRepository.init(context)
     }
 
-    val categories = listOf(
-        null to "All",
-        "uncensored" to "Uncensored / Street",
-        "slang" to "Slang",
-        "genz" to "Gen Z",
-        "idiom" to "Idiom",
-        "banglish" to "Banglish",
-        "regional" to "Regional",
-        "filler" to "Fillers",
-        "interjection" to "Interjections"
+    val categoryGroups = listOf(
+        "CORE" to listOf(
+            null to "All"
+        ),
+        "STYLE & STREET" to listOf(
+            "regional" to "Regional",
+            "slang" to "Slang",
+            "uncensored" to "Uncensored / Street",
+            "genz" to "Gen Z"
+        ),
+        "EXPRESSION" to listOf(
+            "idiom" to "Idiom",
+            "banglish" to "Banglish",
+            "filler" to "Fillers",
+            "interjection" to "Interjections"
+        )
     )
 
     val filteredList = remember(selectedCategory, searchQuery) {
@@ -136,6 +145,23 @@ fun PhrasebookScreen(
                             tint = Color.White.copy(alpha = 0.8f)
                         )
                     },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("phrasebook_search_clear_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    tint = Color.White.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = Color.White.copy(alpha = 0.18f),
@@ -149,32 +175,60 @@ fun PhrasebookScreen(
             }
         }
 
-        // Category Filter Row
+        // Visually Grouped Category Filter Row (all 9 categories visible, zero hiding)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Bottom
         ) {
-            categories.forEach { (catId, label) ->
-                val isSelected = selectedCategory == catId
-                FilterChip(
-                    selected = isSelected,
-                    onClick = {
-                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
-                        selectedCategory = catId
-                        selectedStoryTone = null
-                    },
-                    label = { Text(label, fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = TealPrimary,
-                        selectedLabelColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("category_filter_$label")
-                )
+            categoryGroups.forEachIndexed { groupIdx, (groupTitle, items) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (groupIdx > 0) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(36.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = groupTitle,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 2.dp)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items.forEach { (catId, label) ->
+                                val isSelected = selectedCategory == catId
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                        selectedCategory = catId
+                                        selectedStoryTone = null
+                                    },
+                                    label = { Text(label, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = TealPrimary,
+                                        selectedLabelColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("category_filter_$label")
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -301,17 +355,72 @@ fun PhrasebookScreen(
             }
             if (filteredList.isEmpty()) {
                 item {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 40.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(vertical = 36.dp, horizontal = 12.dp)
+                            .testTag("phrasebook_empty_state"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Icon(
+                            imageVector = Icons.Default.SearchOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(44.dp)
+                        )
                         Text(
-                            text = "No phrases match your search.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "No matching phrases found",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (searchQuery.isNotBlank()) {
+                                "Send it straight to the Translator or clear your filters."
+                            } else {
+                                "Clear the selected category to view all phrases."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (searchQuery.isNotBlank()) {
+                                Button(
+                                    onClick = {
+                                        tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
+                                        onOpenInTranslator(searchQuery.trim())
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("phrasebook_empty_translate_btn")
+                                ) {
+                                    Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Translate It", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                    searchQuery = ""
+                                    selectedCategory = null
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("phrasebook_empty_reset_btn")
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Clear Filters", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        }
                     }
                 }
             } else {
