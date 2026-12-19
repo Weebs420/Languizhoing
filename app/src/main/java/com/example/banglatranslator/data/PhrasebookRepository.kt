@@ -244,6 +244,182 @@ object PhrasebookRepository {
             category = "uncensored",
             example = "পুরো প্রজেক্টটা আবালের দলের হাতে পড়ে নষ্ট হলো।",
             note = "Derogatory description of an incompetent group or circle."
+        ),
+        PhrasebookEntry(
+            id = 31,
+            bangla = "করিকিশৃ্টা",
+            english = "Extreme miser / stingy tightwad",
+            category = "slang",
+            example = "করিকিশৃ্টা লোকটা একটা পয়শাও খরচ করবু লয়।",
+            note = "বিণ. [রা · Rajshahi] খুব কৃপণ, অত্যন্ত ব্যয়কুণ্ঠ ও সঞ্চয়প্রিয়।"
+        ),
+        PhrasebookEntry(
+            id = 32,
+            bangla = "করেচ্চা",
+            english = "Precocious / overly grown know-it-all",
+            category = "slang",
+            example = "তুই একটা করেচ্চা পোলা।",
+            note = "বিণ. [কুম · Cumilla] ইঁচড়ে পাকা, অকালপক্ব।"
+        ),
+        PhrasebookEntry(
+            id = 33,
+            bangla = "করেললা",
+            english = "Precocious / smart-aleck kid",
+            category = "slang",
+            example = "করেললা সেঁটাকাডা কে?",
+            note = "বিণ. [কুম · Cumilla] ইঁচড়ে পাকা, অকালপক্ব।"
+        ),
+        PhrasebookEntry(
+            id = 34,
+            bangla = "করেস্সা",
+            english = "Hot-tempered / harsh-tempered person",
+            category = "slang",
+            example = "এ্যান করেস্সা মানুষ যে হনঅ হথাত চোঁগ গরি ওডে।",
+            note = "বিণ. [চট্ট · Chattogram] কড়া মেজাজ, গরম মেজাজের মানুষ।"
+        ),
+        PhrasebookEntry(
+            id = 35,
+            bangla = "কলঙ্কিনি",
+            english = "Disgraced woman / scandal-maker",
+            category = "slang",
+            example = "এই কলঙ্কিনিকে কে বেআ করব।",
+            note = "বিণ. [ম · Mymensingh] অপবাদগ্রস্ত মহিলা, বদনামকারী নারী।"
+        ),
+        PhrasebookEntry(
+            id = 36,
+            bangla = "কলগেট হাসি",
+            english = "Beaming toothpaste-ad smile / exuberant grin",
+            category = "slang",
+            example = "শালির কলগেটমার্কা হাসি দেখেইতো পাগোল হলাম।",
+            note = "বিণ. [খু · Khulna] উচ্ছ্বসিত, স্ফীত, উচ্ছলিত (lit. Colgate-brand smile)."
+        ),
+        PhrasebookEntry(
+            id = 37,
+            bangla = "কলঙ্কী",
+            english = "Disgraced / stained by scandal",
+            category = "slang",
+            example = "কাঁদেরে কলঙ্কী চাঁদ মৃগ লয়ে কোলে- [ভারত]।",
+            note = "বিণ. কলঙ্কযুক্ত, দুর্নামগ্রস্ত। [ভারত]"
+        ),
+        PhrasebookEntry(
+            id = 38,
+            bangla = "কল টেপা",
+            english = "Pulling the strings / advising from behind the scenes",
+            category = "slang",
+            example = "তারপর যাই ছোটরাণী কল টিপে দিলে, ওম্নি সব ভুলে গেলেন- [ন.ত.,দী.মি.]",
+            note = "ক্রি. বি. নেপথ্যে থেকে পরামর্শ দেওয়া। [ন.ত.,দী.মি.]"
+        ),
+        PhrasebookEntry(
+            id = 39,
+            bangla = "কশ্টুিয়া",
+            english = "Extreme miser / stingy tightwad",
+            category = "slang",
+            example = "রং- তুই শালা একটা কশ্টুিয়া মানুষ। দি- তর মতন কশ্টুিয়াখানের মুক্ মুঁই আর দেখিম্না।",
+            note = "বিণ. [দি রং · Dinajpur, Rangpur] কৃপণ, অত্যন্ত ব্যয়কুণ্ঠ ও সঞ্চয়প্রিয়।"
+        ),
+        PhrasebookEntry(
+            id = 40,
+            bangla = "কশ্টুিয়ার হদ্দ",
+            english = "Peak cheapskate / ultimate miser",
+            category = "slang",
+            example = "তুই কশ্টুিয়ার হদ্দ হয়া গেচিস্।",
+            note = "বিণ. [রং · Rangpur] কৃপণের চূড়ান্ত, অত্যন্ত কৃপণ মানুষ।"
+        ),
+        PhrasebookEntry(
+            id = 41,
+            bangla = "কশপি",
+            english = "Prostitute / harlot (derogatory regional slang)",
+            category = "uncensored",
+            example = "দিনত্ থাকিস গরত আর আইতত্ বেরাস কশপিগিরি করি।",
+            note = "বি. [রং · Rangpur] বেশ্যা, গণিকা, বারনারী, বারস্ত্রী, কুলটা, দুশ্চরিত্রা।"
+        ),
+        PhrasebookEntry(
+            id = 42,
+            bangla = "কশবি",
+            english = "Prostitute / whore (Sylheti derogatory slang)",
+            category = "uncensored",
+            example = "বেশ্যা ছিলান কশবি ছুতমারাউনী।",
+            note = "বি. [সি · Sylhet] বেশ্যা, গণিকা, বারাঙ্গনা, দেহোপজীবিনী, বারবধূ।"
+        ),
+        PhrasebookEntry(
+            id = 43,
+            bangla = "কশমি",
+            english = "Prostitute / courtesan (Chattogram regional slang)",
+            category = "uncensored",
+            example = "কশমির রূপত মজি বেয়াগ্গিন হারাবি।",
+            note = "বি. [চট্ট · Chattogram] বেশ্যা, গণিকা, বারনারী, বারবধূ, বারস্ত্রী, কামিনী, বারবনিতা, পতিতা।"
+        ),
+        PhrasebookEntry(
+            id = 44,
+            bangla = "কসবি",
+            english = "Prostitute / sex worker (Kolkata regional slang)",
+            category = "uncensored",
+            example = "শহরে একটা কসবি পাড়া আছে, চল ঘুরে আসিগে।",
+            note = "বি. [কল · Kolkata] দেহজীবী, গণিকা, বারবধূ, বেশ্যা, বারনারী, বারস্ত্রী, পতিতা, বারবনিতা।"
+        ),
+        PhrasebookEntry(
+            id = 45,
+            bangla = "কসাই",
+            english = "Ruthless / cruel, heartless person",
+            category = "slang",
+            example = "ম- এই কসাই ইমুন কাম ক্যামনে করলে। ডা- পোলার বাপে এটা কসাই, রাইজ্যের যৌতুক চায়।",
+            note = "বি. বিণ. [ম ডা · Mymensingh, Dhaka] নিষ্ঠুর লোক, নির্মম (lit. butcher)."
+        ),
+        PhrasebookEntry(
+            id = 46,
+            bangla = "কসাই চো",
+            english = "Troublemaker / calamity-prone boy",
+            category = "slang",
+            example = null,
+            note = "[খুমি · Khumi] বিপদ আপদের ছেলে।"
+        ),
+        PhrasebookEntry(
+            id = 47,
+            bangla = "কস্তাকস্তি",
+            english = "Grappling / wrestling / heated arguing or haggling",
+            category = "uncensored",
+            example = "সারারাত মাগিটারে কোলে নিয়ে কস্তাকস্তি করলাম সুখ পেলাম না।",
+            note = "ক্রি. বি. [কল · Kolkata] ধস্তাধস্তি, তর্কাতর্কি, দরকষাকষি।"
+        ),
+        PhrasebookEntry(
+            id = 48,
+            bangla = "কুঞ্জুস",
+            english = "Stingy miser / mean, ungenerous cheapskate",
+            category = "slang",
+            example = "কুঞ্জুসস্যাফানাম কইরা দন করলে কি অইব।",
+            note = "বিণ. [ম · Mymensingh] কৃপণ, অত্যন্ত ব্যয়কুণ্ঠ ও সঞ্চয়প্রিয়, অনুদার, নীচ।"
+        ),
+        PhrasebookEntry(
+            id = 49,
+            bangla = "কুঞ্জুস্নী",
+            english = "Stingy, miserly woman (fem.)",
+            category = "slang",
+            example = "আরে কুঞ্জুস্নী- তর কতা কেডা কইব।",
+            note = "বিণ. [ম · Mymensingh] কৃপণ মহিলা, অত্যন্ত ব্যয়কুণ্ঠ ও সঞ্চয়প্রিয়, অনুদার, নীচ।"
+        ),
+        PhrasebookEntry(
+            id = 50,
+            bangla = "কাইক্রেং সরএন",
+            english = "May you die by a lightning strike (curse)",
+            category = "uncensored",
+            example = null,
+            note = "[স্রো] বজ্রাঘাতে যেন তোমার মৃত্যু হয়।"
+        ),
+        PhrasebookEntry(
+            id = 51,
+            bangla = "কাইজ্জা",
+            english = "Fight / quarrel / bickering dispute",
+            category = "slang",
+            example = "ম- তুই যিহানঅ যাস ইহানঅই কাইজ্জা করছ্। বরি- কাইজ্জা করিয়াই তো দিন পার হরলি।",
+            note = "ক্রি. বি. [ম বরি · Mymensingh, Barishal] ঝগড়া, কলহ, বিবাদ।"
+        ),
+        PhrasebookEntry(
+            id = 52,
+            bangla = "কাইজ্জা হুর",
+            english = "Quarrelsome man / habitual bickerer",
+            category = "slang",
+            example = "কাইজ্জা হুরাডা আইছে জ্বালাইতে।",
+            note = "বিণ. [ম · Mymensingh] ঝগড়াটে পুরুষ, কলহপ্রিয় পুরুষ।"
         )
     )
 

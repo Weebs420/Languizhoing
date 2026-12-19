@@ -147,7 +147,8 @@ object GeminiTranslationService {
         val combinedInternalDirectives = listOf(
             stpDecision.promptDirectives,
             consumerSignal.internalPromptDirective,
-            ServiceCharacteristicsRepository.getStandardizedPromptRubric()
+            ServiceCharacteristicsRepository.getStandardizedPromptRubric(),
+            TranslationEngine.buildGlossaryHint(trimmed)
         ).filter { it.isNotBlank() }.joinToString("\n")
 
         val banglaHonorificInstruction = when (tone) {

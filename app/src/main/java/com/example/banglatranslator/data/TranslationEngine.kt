@@ -343,8 +343,370 @@ object TranslationEngine {
             notes = listOf(
                 "Dhaka vulgar slang for completely useless nonsense or trash talk."
             )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "করিকিশৃ্টা লোকটা একটা পয়শাও খরচ করবু লয়।",
+                "করিকিশৃ্টা",
+                "করিকিশৃ্ট"
+            ),
+            casualEn = "Total tightwad / extreme miser who won't spend a single dime!",
+            neutralEn = "A very stingy, extremely frugal penny-pincher.",
+            formalEn = "An excessively parsimonious person reluctant to spend money.",
+            literalEn = "Cowrie-hoarding skinflint.",
+            spanish = "Tacaño extremo / muy avaro.",
+            notes = listOf(
+                "‘করিকিশৃ্টা’ (বিণ. [রা · Rajshahi]): খুব কৃপণ, অত্যন্ত ব্যয়কুণ্ঠ ও সঞ্চয়প্রিয়।",
+                "Example: করিকিশৃ্টা লোকটা একটা পয়শাও খরচ করবু লয়।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "তুই একটা করেচ্চা পোলা।",
+                "করেচ্চা পোলা",
+                "করেচ্চা"
+            ),
+            casualEn = "You're such a know-it-all brat acting way too grown!",
+            neutralEn = "A precocious kid, overly mature for their age.",
+            formalEn = "A prematurely mature or impudently precocious youth.",
+            literalEn = "Precocious / ripened before time.",
+            spanish = "Precoz / sabelotodo.",
+            notes = listOf(
+                "‘করেচ্চা’ (বিণ. [কুম · Cumilla]): ইঁচড়ে পাকা, অকালপক্ব।",
+                "Example: তুই একটা করেচ্চা পোলা।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "করেললা সেঁটাকাডা কে?",
+                "করেললা"
+            ),
+            casualEn = "Who's that smart-aleck precocious kid?",
+            neutralEn = "Precocious, prematurely worldly for one's age.",
+            formalEn = "An overly precocious or forward young individual.",
+            literalEn = "Bitter-gourd-like precocious kid.",
+            spanish = "Precoz / listillo.",
+            notes = listOf(
+                "‘করেললা’ (বিণ. [কুম · Cumilla]): ইঁচড়ে পাকা, অকালপক্ব।",
+                "Example: করেললা সেঁটাকাডা কে?"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "এ্যান করেস্সা মানুষ যে হনঅ হথাত চোঁগ গরি ওডে।",
+                "করেস্সা"
+            ),
+            casualEn = "Such a hothead — snaps and flares up out of nowhere!",
+            neutralEn = "A harsh-tempered, fiery person with a short fuse.",
+            formalEn = "An individual possessing a stern and volatile temperament.",
+            literalEn = "Harsh/hot-tempered person.",
+            spanish = "De mal genio / temperamentoso.",
+            notes = listOf(
+                "‘করেস্সা’ (বিণ. [চট্ট · Chattogram]): কড়া মেজাজ, গরম মেজাজের মানুষ।",
+                "Example: এ্যান করেস্সা মানুষ যে হনঅ হথাত চোঁগ গরি ওডে।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "এই কলঙ্কিনিকে কে বেআ করব।",
+                "কলঙ্কিনি",
+                "কলঙ্কিনী"
+            ),
+            casualEn = "A disgraced woman / scandal-maker with a bad rep.",
+            neutralEn = "A woman burdened by stigma or spreading bad reputation.",
+            formalEn = "A woman afflicted by scandal or ill repute.",
+            literalEn = "Blemished/tainted woman.",
+            spanish = "Mujer deshonrada / difamadora.",
+            notes = listOf(
+                "‘কলঙ্কিনি’ (বিণ. [ম · Mymensingh]): অপবাদগ্রস্ত মহিলা, বদনামকারী নারী।",
+                "Example: এই কলঙ্কিনিকে কে বেআ করব।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "শালির কলগেটমার্কা হাসি দেখেইতো পাগোল হলাম।",
+                "কলগেটমার্কা হাসি",
+                "কলগেট হাসি"
+            ),
+            casualEn = "Dazzling toothpaste-ad smile / beaming exuberant grin!",
+            neutralEn = "A radiant, overflowing, exuberant smile.",
+            formalEn = "An effusive and brilliantly beaming expression.",
+            literalEn = "Colgate-brand smile.",
+            spanish = "Sonrisa radiante / de anuncio de pasta dental.",
+            notes = listOf(
+                "‘কলগেট হাসি’ (বিণ. [খু · Khulna]): উচ্ছ্বসিত, স্ফীত, উচ্ছলিত।",
+                "Example: শালির কলগেটমার্কা হাসি দেখেইতো পাগোল হলাম।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "কাঁদেরে কলঙ্কী চাঁদ মৃগ লয়ে কোলে- [ভারত]।",
+                "কাঁদেরে কলঙ্কী চাঁদ",
+                "কলঙ্কী"
+            ),
+            casualEn = "Disgraced / stained with a bad name.",
+            neutralEn = "Blemished, tainted, or ill-reputed.",
+            formalEn = "Burdened by stigma, stain, or disrepute.",
+            literalEn = "Bearing a stain / blemished.",
+            spanish = "Deshonrado / manchado por el escándalo.",
+            notes = listOf(
+                "‘কলঙ্কী’ (বিণ.): কলঙ্কযুক্ত, দুর্নামগ্রস্ত।",
+                "Citation: কাঁদেরে কলঙ্কী চাঁদ মৃগ লয়ে কোলে- [ভারত]।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "তারপর যাই ছোটরাণী কল টিপে দিলে, ওম্নি সব ভুলে গেলেন- [ন.ত.,দী.মি.]",
+                "কল টিপে দিলে",
+                "কল টেপা",
+                "কল টিপে"
+            ),
+            casualEn = "Pulling the strings behind the scenes / whispering advice.",
+            neutralEn = "Coaching or advising discreetly from behind the scenes.",
+            formalEn = "Providing covert counsel or directing matters from behind the curtain.",
+            literalEn = "Pressing the lever/button.",
+            spanish = "Mover los hilos desde atrás / aconsejar en secreto.",
+            notes = listOf(
+                "‘কল টেপা’ (ক্রি. বি.): নেপথ্যে থেকে পরামর্শ দেওয়া।",
+                "Citation: তারপর যাই ছোটরাণী কল টিপে দিলে, ওম্নি সব ভুলে গেলেন- [ন.ত.,দী.মি.]"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "তুই কশ্টুিয়ার হদ্দ হয়া গেচিস্।",
+                "কশ্টুিয়ার হদ্দ"
+            ),
+            casualEn = "You've become the absolute limit of stinginess / peak cheapskate!",
+            neutralEn = "The ultimate miser; an extremely stingy person.",
+            formalEn = "The epitome of extreme parsimony and frugality.",
+            literalEn = "The extreme limit of a miser.",
+            spanish = "El colmo de la tacañería / avaro extremo.",
+            notes = listOf(
+                "‘কশ্টুিয়ার হদ্দ’ (বিণ. [রং · Rangpur]): কৃপণের চূড়ান্ত, অত্যন্ত কৃপণ মানুষ।",
+                "Example: তুই কশ্টুিয়ার হদ্দ হয়া গেচিস্।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "তুই শালা একটা কশ্টুিয়া মানুষ।",
+                "তর মতন কশ্টুিয়াখানের মুক্ মুঁই আর দেখিম্না।",
+                "কশ্টুিয়াখান",
+                "কশ্টুিয়া"
+            ),
+            casualEn = "Tightwad / extreme miser who hates spending a dime!",
+            neutralEn = "A very stingy, extremely frugal penny-pincher.",
+            formalEn = "An excessively parsimonious individual reluctant to spend money.",
+            literalEn = "Miser / skinflint.",
+            spanish = "Tacaño extremo / muy avaro.",
+            notes = listOf(
+                "‘কশ্টুিয়া’ (বিণ. [দি রং · Dinajpur, Rangpur]): কৃপণ, অত্যন্ত ব্যয়কুণ্ঠ ও সঞ্চয়প্রিয়।",
+                "Examples: রং- তুই শালা একটা কশ্টুিয়া মানুষ। দি- তর মতন কশ্টুিয়াখানের মুক্ মুঁই আর দেখিম্না।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "দিনত্ থাকিস গরত আর আইতত্ বেরাস কশপিগিরি করি।",
+                "কশপিগিরি",
+                "কশপি"
+            ),
+            casualEn = "Whore / prostitute (derogatory Rangpur slang).",
+            neutralEn = "Prostitute / sex worker (pejorative regional term).",
+            formalEn = "A derogatory regional term for a sex worker or unchaste woman.",
+            literalEn = "Courtesan / harlot (regional).",
+            spanish = "Prostituta / ramera (despectivo).",
+            notes = listOf(
+                "‘কশপি’ (বি. [রং · Rangpur]): বেশ্যা, গণিকা, বারনারী, বারস্ত্রী, কুলটা, দুশ্চরিত্রা।",
+                "Example: দিনত্ থাকিস গরত আর আইতত্ বেরাস কশপিগিরি করি।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "বেশ্যা ছিলান কশবি ছুতমারাউনী।",
+                "কশবি"
+            ),
+            casualEn = "Whore / prostitute (raw Sylheti street slang).",
+            neutralEn = "Prostitute / sex worker (Sylheti pejorative term).",
+            formalEn = "A derogatory Sylheti regional term referring to a sex worker.",
+            literalEn = "Prostitute / harlot (Sylheti).",
+            spanish = "Prostituta / ramera (jerga de Sylhet).",
+            notes = listOf(
+                "‘কশবি’ (বি. [সি · Sylhet]): বেশ্যা, গণিকা, বারাঙ্গনা, দেহোপজীবিনী, বারবধূ।",
+                "Example: বেশ্যা ছিলান কশবি ছুতমারাউনী।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "কশমির রূপত মজি বেয়াগ্গিন হারাবি।",
+                "কশমির",
+                "কশমি"
+            ),
+            casualEn = "Whore / courtesan (Chattogram slang).",
+            neutralEn = "Prostitute / sex worker (Chattogram regional term).",
+            formalEn = "A regional Chattogram term referring to a sex worker or courtesan.",
+            literalEn = "Courtesan / prostitute (Chattogram).",
+            spanish = "Prostituta / cortesana (jerga de Chattogram).",
+            notes = listOf(
+                "‘কশমি’ (বি. [চট্ট · Chattogram]): বেশ্যা, গণিকা, বারনারী, বারবধূ, বারস্ত্রী, কামিনী, বারবনিতা, পতিতা।",
+                "Example: কশমির রূপত মজি বেয়াগ্গিন হারাবি।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "শহরে একটা কসবি পাড়া আছে, চল ঘুরে আসিগে।",
+                "কসবি পাড়া",
+                "কসবি"
+            ),
+            casualEn = "Prostitute / whore (Kolkata slang; কসবি পাড়া = red-light district).",
+            neutralEn = "Sex worker / prostitute (Kolkata colloquial term).",
+            formalEn = "A colloquial Kolkata term referring to a sex worker.",
+            literalEn = "Prostitute / sex worker (Kolkata).",
+            spanish = "Prostituta / trabajadora sexual (jerga de Calcuta).",
+            notes = listOf(
+                "‘কসবি’ (বি. [কল · Kolkata]): দেহজীবী, গণিকা, বারবধূ, বেশ্যা, বারনারী, বারস্ত্রী, পতিতা, বারবনিতা।",
+                "Example: শহরে একটা কসবি পাড়া আছে, চল ঘুরে আসিগে।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "কসাই চো"
+            ),
+            casualEn = "Troublemaking kid / walking disaster of a boy!",
+            neutralEn = "A boy who brings trouble or misfortune.",
+            formalEn = "A troublesome or calamity-prone youth.",
+            literalEn = "Calamity/trouble boy.",
+            spanish = "Chico problemático / calamitoso.",
+            notes = listOf(
+                "‘কসাই চো’ ([খুমি · Khumi]): বিপদ আপদের ছেলে।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "এই কসাই ইমুন কাম ক্যামনে করলে।",
+                "পোলার বাপে এটা কসাই, রাইজ্যের যৌতুক চায়।",
+                "পোলার বাপে এটা কসাই, রাইজ্যের যৌতুক",
+                "কসাই"
+            ),
+            casualEn = "Heartless bastard / ruthless butcher of a person!",
+            neutralEn = "A cruel, merciless, ruthless person.",
+            formalEn = "An exceedingly cruel or heartless individual.",
+            literalEn = "Butcher (figurative).",
+            spanish = "Persona cruel / despiadada (lit. carnicero).",
+            notes = listOf(
+                "‘কসাই’ (বি. বিণ. [ম ডা · Mymensingh, Dhaka]): নিষ্ঠুর লোক, নির্মম।",
+                "Examples: ম- এই কসাই ইমুন কাম ক্যামনে করলে। ডা- পোলার বাপে এটা কসাই, রাইজ্যের যৌতুক চায়।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "সারারাত মাগিটারে কোলে নিয়ে কস্তাকস্তি করলাম সুখ পেলাম না।",
+                "কস্তাকস্তি"
+            ),
+            casualEn = "Grappling / wrestling around / heated arguing or haggling.",
+            neutralEn = "Scuffling, arguing, or haggling intensely.",
+            formalEn = "Engaging in physical struggle, heated argument, or vigorous bargaining.",
+            literalEn = "Pulling/tussling back and forth.",
+            spanish = "Forcejeo / disputa / regateo intenso.",
+            notes = listOf(
+                "‘কস্তাকস্তি’ (ক্রি. বি. [কল · Kolkata]): ধস্তাধস্তি, তর্কাতর্কি, দরকষাকষি।",
+                "Example: সারারাত মাগিটারে কোলে নিয়ে কস্তাকস্তি করলাম সুখ পেলাম না।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "আরে কুঞ্জুস্নী- তর কতা কেডা কইব।",
+                "কুঞ্জুস্নী"
+            ),
+            casualEn = "Such a stingy, tight-fisted woman / cheapskate!",
+            neutralEn = "A very stingy, miserly, ungenerous woman.",
+            formalEn = "An excessively parsimonious and ungenerous woman.",
+            literalEn = "Miserly woman.",
+            spanish = "Mujer tacaña / avara y mezquina.",
+            notes = listOf(
+                "‘কুঞ্জুস্নী’ (বিণ. [ম · Mymensingh]): কৃপণ মহিলা, অত্যন্ত ব্যয়কুণ্ঠ ও সঞ্চয়প্রিয়, অনুদার, নীচ।",
+                "Example: আরে কুঞ্জুস্নী- তর কতা কেডা কইব।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "কুঞ্জুসস্যাফানাম কইরা দন করলে কি অইব।",
+                "কুঞ্জুসস্যাফানাম",
+                "কুঞ্জুস"
+            ),
+            casualEn = "Stingy cheapskate / mean tight-fisted miser!",
+            neutralEn = "A very stingy, ungenerous, miserly person.",
+            formalEn = "A parsimonious, ungenerous, and petty individual.",
+            literalEn = "Miser / mean penny-pincher.",
+            spanish = "Tacaño / avaro y mezquino.",
+            notes = listOf(
+                "‘কুঞ্জুস’ (বিণ. [ম · Mymensingh]): কৃপণ, অত্যন্ত ব্যয়কুণ্ঠ ও সঞ্চয়প্রিয়, অনুদার, নীচ।",
+                "Example: কুঞ্জুসস্যাফানাম কইরা দন করলে কি অইব।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "কাইক্রেং সরএন"
+            ),
+            casualEn = "May you get struck dead by lightning! (curse)",
+            neutralEn = "May lightning strike you down (regional curse).",
+            formalEn = "A traditional imprecation wishing death by lightning strike.",
+            literalEn = "May your death be by lightning.",
+            spanish = "¡Que te parta un rayo y mueras! (maldición).",
+            notes = listOf(
+                "‘কাইক্রেং সরএন’ ([স্রো]): বজ্রাঘাতে যেন তোমার মৃত্যু হয়।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "কাইজ্জা হুরাডা আইছে জ্বালাইতে।",
+                "কাইজ্জা হুরাডা",
+                "কাইজ্জা হুরা",
+                "কাইজ্জা হুর"
+            ),
+            casualEn = "Here comes that quarrelsome troublemaker looking for a fight!",
+            neutralEn = "A quarrelsome, argumentative man.",
+            formalEn = "A contentious and belligerent male individual.",
+            literalEn = "Lover/addict of quarrels (male).",
+            spanish = "Hombre peleón / buscador de pleitos.",
+            notes = listOf(
+                "‘কাইজ্জা হুর’ (বিণ. [ম · Mymensingh]): ঝগড়াটে পুরুষ, কলহপ্রিয় পুরুষ।",
+                "Example: কাইজ্জা হুরাডা আইছে জ্বালাইতে।"
+            )
+        ),
+        SeedItem(
+            banglaMatches = listOf(
+                "তুই যিহানঅ যাস ইহানঅই কাইজ্জা করছ্।",
+                "কাইজ্জা করিয়াই তো দিন পার হরলি।",
+                "কাইজ্জা"
+            ),
+            casualEn = "Picking fights / getting into a noisy quarrel!",
+            neutralEn = "A quarrel, fight, or heated dispute.",
+            formalEn = "A conflict, altercation, or verbal dispute.",
+            literalEn = "Quarrel / feud.",
+            spanish = "Pelea / disputa / riña.",
+            notes = listOf(
+                "‘কাইজ্জা’ (ক্রি. বি. [ম বরি · Mymensingh, Barishal]): ঝগড়া, কলহ, বিবাদ।",
+                "Examples: ম- তুই যিহানঅ যাস ইহানঅই কাইজ্জা করছ্। বরি- কাইজ্জা করিয়াই তো দিন পার হরলি।"
+            )
         )
     )
+
+    fun buildGlossaryHint(input: String): String {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return ""
+        val matches = seedDatabase.filter { seed ->
+            seed.banglaMatches.any { match ->
+                trimmed.contains(match, ignoreCase = true)
+            }
+        }
+        if (matches.isEmpty()) return ""
+        return buildString {
+            appendLine("MATCHED LOCAL BANGLA SLANG & REGIONAL GLOSSARY (use these exact meanings when relevant):")
+            matches.take(5).forEach { seed ->
+                val headword = seed.banglaMatches.last()
+                appendLine("- $headword => ${seed.neutralEn} | Note: ${seed.notes.firstOrNull().orEmpty()}")
+            }
+        }.trim()
+    }
 
     fun detectLanguage(text: String): TargetLanguage {
         if (text.any { it in '\u0980'..'\u09FF' }) return TargetLanguage.BANGLA
@@ -652,6 +1014,34 @@ object TranslationEngine {
             "ভুয়া" to ("fake as hell" to "fraudulent"),
             "ল্যাওড়া" to ("dick / jack shit" to "nothing at all"),
             "বাল" to ("bullshit / crap" to "nonsense"),
+            "করিকিশৃ্টা" to ("extreme miser / tightwad" to "very stingy person"),
+            "করেচ্চা" to ("know-it-all brat" to "precocious"),
+            "করেললা" to ("smart-aleck precocious kid" to "precocious"),
+            "করেস্সা" to ("hothead" to "short-tempered person"),
+            "কলঙ্কিনি" to ("disgraced woman / scandal-maker" to "woman of ill repute"),
+            "কলঙ্কিনী" to ("disgraced woman / scandal-maker" to "woman of ill repute"),
+            "কলগেটমার্কা হাসি" to ("toothpaste-ad smile" to "beaming exuberant smile"),
+            "কলগেট হাসি" to ("toothpaste-ad smile" to "beaming exuberant smile"),
+            "কলঙ্কী" to ("disgraced / bad-named" to "tainted by scandal"),
+            "কল টেপা" to ("pulling the strings behind the scenes" to "advising discreetly"),
+            "কল টিপে" to ("pulling the strings behind the scenes" to "advising discreetly"),
+            "কশ্টুিয়ার হদ্দ" to ("peak cheapskate / ultimate miser" to "extremely stingy person"),
+            "কশ্টুিয়া" to ("extreme miser / tightwad" to "very stingy person"),
+            "কশপিগিরি" to ("whoring / sex work (derogatory)" to "prostitution"),
+            "কশপি" to ("whore / prostitute" to "sex worker (pejorative)"),
+            "কশবি" to ("whore / prostitute" to "sex worker (pejorative)"),
+            "কশমি" to ("whore / courtesan" to "sex worker (pejorative)"),
+            "কসবি পাড়া" to ("red-light district" to "brothel area"),
+            "কসবি" to ("prostitute / whore" to "sex worker"),
+            "কসাই চো" to ("troublemaking calamity kid" to "boy who brings trouble"),
+            "কসাই" to ("heartless ruthless person" to "cruel person"),
+            "কস্তাকস্তি" to ("wrestling / heated arguing" to "scuffling or bargaining"),
+            "কুঞ্জুস্নী" to ("stingy miserly woman" to "ungenerous woman"),
+            "কুঞ্জুস" to ("stingy cheapskate / miser" to "parsimonious person"),
+            "কাইক্রেং সরএন" to ("may lightning strike you dead" to "curse wishing death by lightning"),
+            "কাইজ্জা হুরা" to ("quarrelsome troublemaker" to "belligerent man"),
+            "কাইজ্জা হুর" to ("quarrelsome troublemaker" to "belligerent man"),
+            "কাইজ্জা" to ("fight / quarrel" to "dispute or altercation"),
             "আমি ভাত খাই" to ("I eat rice" to "I consume rice"),
             "ভাত খাই" to ("eating rice" to "dining"),
             "আমি ভালো আছি" to ("I'm doing good" to "I am doing well"),
