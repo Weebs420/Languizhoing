@@ -693,17 +693,31 @@ object TranslationEngine {
     fun buildGlossaryHint(input: String): String {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return ""
-        val matches = seedDatabase.filter { seed ->
+        val lower = trimmed.lowercase()
+        val banglaMatches = seedDatabase.filter { seed ->
             seed.banglaMatches.any { match ->
                 trimmed.contains(match, ignoreCase = true)
             }
         }
-        if (matches.isEmpty()) return ""
+        val tvMatches = TvSeriesLexicon.entries.filter { entry ->
+            val enLower = entry.english.lowercase()
+            lower.contains(enLower) ||
+                (enLower.contains("(") && lower.contains(enLower.substringBefore("(").trim()))
+        }
+        if (banglaMatches.isEmpty() && tvMatches.isEmpty()) return ""
         return buildString {
-            appendLine("MATCHED LOCAL BANGLA SLANG & REGIONAL GLOSSARY (use these exact meanings when relevant):")
-            matches.take(5).forEach { seed ->
-                val headword = seed.banglaMatches.last()
-                appendLine("- $headword => ${seed.neutralEn} | Note: ${seed.notes.firstOrNull().orEmpty()}")
+            if (banglaMatches.isNotEmpty()) {
+                appendLine("MATCHED LOCAL BANGLA SLANG & REGIONAL GLOSSARY (use these exact meanings when relevant):")
+                banglaMatches.take(5).forEach { seed ->
+                    val headword = seed.banglaMatches.last()
+                    appendLine("- $headword => ${seed.neutralEn} | Note: ${seed.notes.firstOrNull().orEmpty()}")
+                }
+            }
+            if (tvMatches.isNotEmpty()) {
+                appendLine("MATCHED CURATED TV SERIES IDIOMS & SLANG (preserve natural Bangla equivalents):")
+                tvMatches.take(5).forEach { entry ->
+                    appendLine("- ${entry.english} => ${entry.bangla} | Note: ${entry.note.orEmpty()}")
+                }
             }
         }.trim()
     }
@@ -1184,10 +1198,41 @@ object TranslationEngine {
                 tone = tone,
                 notes = listOfNotNull(
                     vocabMatch.exampleUs?.let { "Example usage: \"$it\"" },
-                    "Oxford ${if (vocabMatch.inOxford3000) "3000" else "5000"} vocabulary entry."
+                    when {
+                        vocabMatch.inOxford3000 -> "Oxford 3000 vocabulary entry."
+                        vocabMatch.inOxford5000 -> "Oxford 5000 vocabulary entry."
+                        else -> "Curated TV series & everyday vocabulary entry."
+                    }
                 ),
                 isGeminiPowered = false,
                 detectedDialect = "Standard Bangla Vocabulary",
+                detectedSourceLanguage = detectedSourceLanguage,
+                isBanglaToTarget = false,
+                engineVersion = "Offline Dictionary v2.1"
+            )
+        }
+
+        // 2b. Match against curated TV series idioms, slang & reusable dialogues
+        val tvMatch = TvSeriesLexicon.entries.firstOrNull { entry ->
+            val enLower = entry.english.lowercase()
+            lower == enLower ||
+                (enLower.length >= 6 && lower.contains(enLower)) ||
+                (entry.example?.lowercase()?.contains(lower) == true && lower.length >= 10)
+        }
+        if (tvMatch != null) {
+            return TranslationResult(
+                originalBangla = tvMatch.bangla,
+                translation = tvMatch.bangla,
+                literal = "Source (${sourceLanguage.displayName}): ${tvMatch.english}",
+                sourceLanguage = sourceLanguage,
+                targetLanguage = TargetLanguage.BANGLA,
+                tone = tone,
+                notes = listOfNotNull(
+                    tvMatch.note,
+                    tvMatch.example?.let { "Example dialogue: \"$it\"" }
+                ),
+                isGeminiPowered = false,
+                detectedDialect = "Spoken Idiom & TV Dialogue (${tvMatch.category.uppercase()})",
                 detectedSourceLanguage = detectedSourceLanguage,
                 isBanglaToTarget = false,
                 engineVersion = "Offline Dictionary v2.1"

@@ -224,8 +224,188 @@ object VocabularyRepository {
             banglaMeaning = "রূপান্তর করা, আমূল পরিবর্তন আনা",
             exampleUs = "Digital tools have transformed how languages are mastered.",
             audioUs = "https://www.oxfordlearnersdictionaries.com/media/english/us_pron/t/tra/trans/transform__us_1.mp3"
+        ),
+        VocabularyEntry(
+            id = 21,
+            word = "assume",
+            pos = "verb",
+            cefr = "B2",
+            inOxford3000 = true,
+            inOxford5000 = true,
+            banglaMeaning = "ধরে নেওয়া, প্রমাণ ছাড়াই অনুমান করা",
+            exampleUs = "Do your best, don't assume, and don't take it personal."
+        ),
+        VocabularyEntry(
+            id = 22,
+            word = "motto",
+            pos = "noun",
+            cefr = "B2",
+            inOxford3000 = false,
+            inOxford5000 = false,
+            banglaMeaning = "মূলমন্ত্র, নীতিবাক্য",
+            exampleUs = "It wasn't meant to be an assignment; it's more of a motto."
+        ),
+        VocabularyEntry(
+            id = 23,
+            word = "grateful",
+            pos = "adjective",
+            cefr = "B1",
+            inOxford3000 = true,
+            inOxford5000 = true,
+            banglaMeaning = "কৃতজ্ঞ, উপকৃত ও ধন্যবাদজ্ঞাপনকারী",
+            exampleUs = "How about being grateful for all the relatives we did tell you about?"
+        ),
+        VocabularyEntry(
+            id = 24,
+            word = "ashamed",
+            pos = "adjective",
+            cefr = "B1",
+            inOxford3000 = true,
+            inOxford5000 = true,
+            banglaMeaning = "লজ্জিত, অনুতপ্ত",
+            exampleUs = "You should be ashamed of yourself."
+        ),
+        VocabularyEntry(
+            id = 25,
+            word = "dialogue",
+            pos = "noun",
+            cefr = "B1",
+            inOxford3000 = true,
+            inOxford5000 = true,
+            banglaMeaning = "সংলাপ, খোলামেলা আলোচনা",
+            exampleUs = "Have you ever opened up a dialogue with your sister about this?"
+        ),
+        VocabularyEntry(
+            id = 26,
+            word = "eliminate",
+            pos = "verb",
+            cefr = "B2",
+            inOxford3000 = true,
+            inOxford5000 = true,
+            banglaMeaning = "দূর করা, বাদ দেওয়া বা নির্মূল করা",
+            exampleUs = "We usually try to eliminate the problem instead of talking it through."
+        ),
+        VocabularyEntry(
+            id = 27,
+            word = "anxiety",
+            pos = "noun",
+            cefr = "B2",
+            inOxford3000 = true,
+            inOxford5000 = true,
+            banglaMeaning = "উদ্বেগ, দুশ্চিন্তা, উৎকণ্ঠা",
+            exampleUs = "I felt a little bit of anxiety on the way to the party."
+        ),
+        VocabularyEntry(
+            id = 28,
+            word = "enlightening",
+            pos = "adjective",
+            cefr = "C1",
+            inOxford3000 = false,
+            inOxford5000 = false,
+            banglaMeaning = "জ্ঞানবর্ধক, নতুন দৃষ্টিভঙ্গি দেওয়া বা চোখ খুলে দেওয়ার মতো",
+            exampleUs = "Maybe this will be an enlightening experience for you, too."
+        ),
+        VocabularyEntry(
+            id = 29,
+            word = "frail",
+            pos = "adjective",
+            cefr = "C1",
+            inOxford3000 = false,
+            inOxford5000 = false,
+            banglaMeaning = "দুর্বল, ভঙ্গুর, নাজুক",
+            exampleUs = "She's strong and independent, not some frail little thing."
+        ),
+        VocabularyEntry(
+            id = 30,
+            word = "industrious",
+            pos = "adjective",
+            cefr = "C1",
+            inOxford3000 = false,
+            inOxford5000 = false,
+            banglaMeaning = "পরিশ্রমী, কর্মঠ, অধ্যবসায়ী",
+            exampleUs = "Hard-working, industrious people bring a lot of value to a team."
+        ),
+        VocabularyEntry(
+            id = 31,
+            word = "terrified",
+            pos = "adjective",
+            cefr = "B2",
+            inOxford3000 = true,
+            inOxford5000 = true,
+            banglaMeaning = "ভীষণ ভীত, আতঙ্কিত",
+            exampleUs = "She could be terrified of what you might think if she told you."
+        ),
+        VocabularyEntry(
+            id = 32,
+            word = "dynamic",
+            pos = "noun",
+            cefr = "B2",
+            inOxford3000 = false,
+            inOxford5000 = true,
+            banglaMeaning = "সম্পর্কের ধরন, পারস্পরিক গতিশীলতা",
+            exampleUs = "I know that our dynamic hasn't always been the best."
+        ),
+        VocabularyEntry(
+            id = 33,
+            word = "awkward",
+            pos = "adjective",
+            cefr = "B2",
+            inOxford3000 = true,
+            inOxford5000 = true,
+            banglaMeaning = "অস্বস্তিকর, বিব্রতকর",
+            exampleUs = "Now, this is kind of awkward because I hardly know you."
+        ),
+        VocabularyEntry(
+            id = 34,
+            word = "mandatory",
+            pos = "adjective",
+            cefr = "C1",
+            inOxford3000 = false,
+            inOxford5000 = true,
+            banglaMeaning = "বাধ্যতামূলক, অপরিহার্য",
+            exampleUs = "I don't think it's mandatory to follow everyone else's plan."
+        ),
+        VocabularyEntry(
+            id = 35,
+            word = "judgmental",
+            pos = "adjective",
+            cefr = "C1",
+            inOxford3000 = false,
+            inOxford5000 = false,
+            banglaMeaning = "চট করে অন্যের বিচার বা দোষ ধরে এমন, পরনিন্দাপ্রবণ",
+            exampleUs = "Stop being so judgmental every time I bring someone around."
+        ),
+        VocabularyEntry(
+            id = 36,
+            word = "desperately",
+            pos = "adverb",
+            cefr = "B2",
+            inOxford3000 = true,
+            inOxford5000 = true,
+            banglaMeaning = "মরিয়া হয়ে, আকুলভাবে",
+            exampleUs = "He sat alone, desperately trying to recall a happy memory."
+        ),
+        VocabularyEntry(
+            id = 37,
+            word = "lousy",
+            pos = "adjective",
+            cefr = "C1",
+            inOxford3000 = false,
+            inOxford5000 = false,
+            banglaMeaning = "খুব খারাপ, জঘন্য, মন-খারাপ-করা",
+            exampleUs = "I feel lousy about how that whole argument turned out."
+        ),
+        VocabularyEntry(
+            id = 38,
+            word = "trigger",
+            pos = "verb",
+            cefr = "B2",
+            inOxford3000 = false,
+            inOxford5000 = true,
+            banglaMeaning = "উসকে দেওয়া, হঠাৎ রাগ বা প্রতিক্রিয়া জাগানো",
+            exampleUs = "I hope this doesn't trigger any of your anger issues."
         )
-    )
+    ) + TvSeriesVocabulary.entries
 
     fun filter(cefr: String?, listFilter: String?, search: String): List<VocabularyEntry> {
         val q = search.trim().lowercase()
