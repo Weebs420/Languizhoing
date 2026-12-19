@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.ActionCycleRepository
 import com.example.banglatranslator.data.ConsumerClassificationRepository
+import com.example.banglatranslator.data.ElevenLabsTtsService
 import com.example.banglatranslator.data.FeedbackRepository
 import com.example.banglatranslator.data.GeminiTranslationService
 import com.example.banglatranslator.data.NpdPipelineRepository
@@ -73,6 +74,7 @@ import com.example.banglatranslator.ui.components.CapabilityRoadmapBottomSheet
 import com.example.banglatranslator.ui.components.CheckInsPausedStatusPill
 import com.example.banglatranslator.ui.components.ContextualCheckInCard
 import com.example.banglatranslator.ui.components.DailyStreakMilestoneCard
+import com.example.banglatranslator.ui.components.DeferredWorkflowSummaryCard
 import com.example.banglatranslator.ui.components.DisplayDensityBottomSheet
 import com.example.banglatranslator.ui.components.DocumentStudioBottomSheet
 import com.example.banglatranslator.ui.components.DualMicConversationSheet
@@ -249,12 +251,25 @@ fun TranslatorScreen(
         })
         tts = speech
         onDispose {
+            ElevenLabsTtsService.stopPlayback()
             try {
                 speech.stop()
                 speech.shutdown()
             } catch (e: Exception) {
                 // ignore
             }
+        }
+    }
+
+    fun speakWithLocalTts(content: String, effectiveLanguage: TargetLanguage) {
+        tts?.let { engine ->
+            engine.language = effectiveLanguage.toLocale()
+            isSpeaking = true
+            engine.speak(content, TextToSpeech.QUEUE_FLUSH, null, "tts_utterance_${System.currentTimeMillis()}")
+            Toast.makeText(context, "Playing ${effectiveLanguage.displayName} audio pronunciation…", Toast.LENGTH_SHORT).show()
+        } ?: run {
+            isSpeaking = false
+            Toast.makeText(context, "Speech engine initializing…", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -265,13 +280,26 @@ fun TranslatorScreen(
         } else {
             language
         }
-        tts?.let { engine ->
-            engine.language = effectiveLanguage.toLocale()
-            isSpeaking = true
-            engine.speak(content, TextToSpeech.QUEUE_FLUSH, null, "tts_utterance_${System.currentTimeMillis()}")
-            Toast.makeText(context, "Playing ${effectiveLanguage.displayName} audio pronunciation…", Toast.LENGTH_SHORT).show()
-        } ?: run {
-            Toast.makeText(context, "Speech engine initializing…", Toast.LENGTH_SHORT).show()
+        if (ElevenLabsTtsService.hasActiveProxy()) {
+            coroutineScope.launch {
+                ElevenLabsTtsService.speak(
+                    context = context,
+                    text = content,
+                    language = effectiveLanguage,
+                    onStarted = {
+                        isSpeaking = true
+                        Toast.makeText(
+                            context,
+                            "Playing ${effectiveLanguage.displayName} HD voice…",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onCompleted = { isSpeaking = false },
+                    onFallbackToLocal = { speakWithLocalTts(content, effectiveLanguage) }
+                )
+            }
+        } else {
+            speakWithLocalTts(content, effectiveLanguage)
         }
     }
 
@@ -2481,7 +2509,14 @@ fun TranslatorScreen(
 
                                     // 2. Share Signifier
                                     OutlinedButton(
-                                        onClick = { shareText(currentResult.translation) },
+                                        onClick = {
+                                            shareText(currentResult.translation)
+                                            ContextualInterviewRepository.recordTranslatorCopyOrShare(
+                                                isShare = true,
+                                                sourceText = text,
+                                                targetLanguageLabel = currentResult.targetLanguage.displayName
+                                            )
+                                        },
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                         modifier = Modifier
@@ -2502,7 +2537,14 @@ fun TranslatorScreen(
                                     // 3. Copy Signifier
                                     val copyLabel = currentResult.targetLanguage.displayName
                                     Button(
-                                        onClick = { copyToClipboard(currentResult.translation, copyLabel) },
+                                        onClick = {
+                                            copyToClipboard(currentResult.translation, copyLabel)
+                                            ContextualInterviewRepository.recordTranslatorCopyOrShare(
+                                                isShare = false,
+                                                sourceText = text,
+                                                targetLanguageLabel = currentResult.targetLanguage.displayName
+                                            )
+                                        },
                                         shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = themePrimary),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -2652,10 +2694,12 @@ fun TranslatorScreen(
                                     prompt = prompt,
                                     themePrimary = themePrimary,
                                     themeDark = themeDark,
-                                    onSelectOption = { option ->
+                                    onSelectOption = { option, selectedApp, openEndedNote ->
                                         tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
                                         ContextualInterviewRepository.submitQuickAnswer(
                                             option = option,
+                                            selectedExternalApp = selectedApp,
+                                            openEndedNote = openEndedNote,
                                             sourceContext = text,
                                             translationContext = currentResult.translation
                                         )
@@ -2664,6 +2708,42 @@ fun TranslatorScreen(
                                     onSkipOnce = {
                                         tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
                                         ContextualInterviewRepository.dismissCurrentPrompt()
+                                    },
+                                    onPauseBusyNow = {
+                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                        ContextualInterviewRepository.pauseForBusyNow()
+                                        Toast.makeText(
+                                            context,
+                                            "Got it — check-ins paused so you can focus",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                            }
+                        }
+
+                        val translatorWrapUp = contextualState.wrapUpSummary?.takeIf { !contextualState.isBusyPaused }
+                        AnimatedVisibility(
+                            visible = translatorWrapUp != null,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            translatorWrapUp?.let { summary ->
+                                DeferredWorkflowSummaryCard(
+                                    summary = summary,
+                                    themePrimary = themePrimary,
+                                    themeDark = themeDark,
+                                    onConfirmSummary = {
+                                        tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
+                                        ContextualInterviewRepository.confirmWrapUpSummary()
+                                    },
+                                    onSubmitCorrection = { correction ->
+                                        tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
+                                        ContextualInterviewRepository.submitWrapUpCorrection(correction)
+                                    },
+                                    onDismiss = {
+                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                        ContextualInterviewRepository.dismissWrapUpSummary()
                                     },
                                     onPauseBusyNow = {
                                         tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
@@ -3635,6 +3715,7 @@ fun TranslatorScreen(
                 shareCount = referralShareCount,
                 onAction = { actionTarget ->
                     when (actionTarget) {
+                        SupportActionTarget.ACKNOWLEDGE_RULES_AND_REGULATIONS -> Unit
                         SupportActionTarget.OPEN_OFFLINE_PACKS -> showOfflinePacksSheet = true
                         SupportActionTarget.OPEN_URGENT_SOS -> showUrgentPhrasesSheet = true
                         SupportActionTarget.OPEN_DISPLAY_DENSITY -> showDisplayDensitySheet = true

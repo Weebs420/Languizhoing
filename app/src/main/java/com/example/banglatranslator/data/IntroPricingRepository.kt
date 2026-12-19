@@ -173,6 +173,11 @@ object IntroPricingRepository {
         val schedule = scheduleForTier(tier.id)
         val isBd = region == CurrencyRegion.BANGLADESH
 
+        val regionalNote = ProductMixPricingRepository.resolveRegionalClarityNote(
+            region = region,
+            isFreeTier = tier.isFree
+        )
+
         if (schedule == null || tier.isFree || !schedule.supportsAnnualToggle) {
             val baseAmount = if (isBd) {
                 schedule?.monthlyBdtDisplay ?: tier.bdtPrice
@@ -186,7 +191,8 @@ object IntroPricingRepository {
                 periodLabel = tier.period,
                 introOfferBadge = schedule?.consumerIntroBadge,
                 savingsTag = if (compareAmount != null) "Special Offer" else null,
-                billingNote = if (tier.isFree) "Free forever" else "One-time 7-day pass"
+                billingNote = if (tier.isFree) "Free forever" else "One-time 7-day pass",
+                regionalClarityNote = regionalNote
             )
         }
 
@@ -200,7 +206,8 @@ object IntroPricingRepository {
                 periodLabel = "/year",
                 introOfferBadge = schedule.consumerIntroBadge,
                 savingsTag = if (pct > 0) "Save $pct%" else null,
-                billingNote = "Billed yearly · Includes launch savings"
+                billingNote = "Billed yearly · Includes launch savings",
+                regionalClarityNote = regionalNote
             )
         } else {
             val monthlyAmount = if (isBd) schedule.monthlyBdtDisplay else schedule.monthlyUsdDisplay
@@ -211,7 +218,8 @@ object IntroPricingRepository {
                 periodLabel = tier.period,
                 introOfferBadge = schedule.consumerIntroBadge,
                 savingsTag = if (monthlyCompare != null) "Intro Rate" else null,
-                billingNote = "Flexible monthly billing · Cancel anytime"
+                billingNote = "Flexible monthly billing · Cancel anytime",
+                regionalClarityNote = regionalNote
             )
         }
     }

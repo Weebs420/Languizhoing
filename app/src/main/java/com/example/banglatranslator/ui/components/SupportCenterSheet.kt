@@ -1,5 +1,7 @@
 package com.example.banglatranslator.ui.components
 
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -11,11 +13,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,6 +45,13 @@ fun SupportCenterBottomSheet(
     onDismiss: () -> Unit
 ) {
     val articles = ProductDecisionsRepository.supportArticles
+    val context = LocalContext.current
+    val rulesPrefs = remember {
+        context.applicationContext.getSharedPreferences("bhasha_rules_prefs", Context.MODE_PRIVATE)
+    }
+    var rulesAcknowledged by remember {
+        mutableStateOf(rulesPrefs.getBoolean("rules_acknowledged_2026_1", false))
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -186,6 +200,7 @@ fun SupportCenterBottomSheet(
             // Support & Troubleshooting Sections
             articles.forEach { article ->
                 val categoryIcon = when (article.actionTarget) {
+                    SupportActionTarget.ACKNOWLEDGE_RULES_AND_REGULATIONS -> Icons.Default.Gavel
                     SupportActionTarget.OPEN_OFFLINE_PACKS -> Icons.Default.WifiOff
                     SupportActionTarget.OPEN_URGENT_SOS -> Icons.Default.RecordVoiceOver
                     SupportActionTarget.OPEN_DISPLAY_DENSITY -> Icons.Default.Tune
@@ -282,23 +297,40 @@ fun SupportCenterBottomSheet(
                             }
                         }
 
+                        val isRulesAckAction =
+                            article.actionTarget == SupportActionTarget.ACKNOWLEDGE_RULES_AND_REGULATIONS
                         OutlinedButton(
                             onClick = {
-                                onDismiss()
-                                onAction(article.actionTarget)
+                                if (isRulesAckAction) {
+                                    rulesPrefs.edit().putBoolean("rules_acknowledged_2026_1", true).apply()
+                                    rulesAcknowledged = true
+                                    Toast.makeText(context, "Rules & Regulations acknowledged", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    onDismiss()
+                                    onAction(article.actionTarget)
+                                }
                             },
+                            enabled = !(isRulesAckAction && rulesAcknowledged),
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.5f)),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isRulesAckAction && rulesAcknowledged) Color(0xFF4CAF50).copy(alpha = 0.5f)
+                                else TealPrimary.copy(alpha = 0.5f)
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .testTag("support_action_${article.id}")
                         ) {
                             Text(
-                                text = article.actionLabel,
+                                text = if (isRulesAckAction && rulesAcknowledged) {
+                                    "Rules & Regulations Acknowledged"
+                                } else {
+                                    article.actionLabel
+                                },
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TealDark
+                                color = if (isRulesAckAction && rulesAcknowledged) Color(0xFF2E7D32) else TealDark
                             )
                         }
                     }

@@ -67,5 +67,6 @@ data class ResolvedTierPrice(
     val periodLabel: String,
     val introOfferBadge: String?,
     val savingsTag: String?,
-    val billingNote: String
+    val billingNote: String,
+    val regionalClarityNote: String = ""
 )

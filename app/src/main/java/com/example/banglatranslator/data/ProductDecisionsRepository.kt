@@ -158,6 +158,20 @@ object ProductDecisionsRepository {
 
     val supportArticles: List<SupportChecklistArticle> = listOf(
         SupportChecklistArticle(
+            id = "support_rules_regulations",
+            categoryTag = "RULES & REGULATIONS · APPLICABLE LAWS",
+            title = "App Rules & Regulations",
+            summary = "Applicable governing statutes in Bangladesh: The Contract Act, 1872; Negotiable Instruments Act, 1881; Bangladesh Labour Act, 2006; and Sale of Goods Act, 1930.",
+            steps = listOf(
+                "Contract & Agency (Contract Act, 1872): Seven discharge methods (Secs. 56, 62–63) and agency capacity, authority & delegation (Secs. 182–194, 227–228).",
+                "Negotiable Instruments (NI Act, 1881 · Secs. 4, 5, 6, 13): Statutory rules for promissory notes, bills of exchange, and cheques payable to order or bearer.",
+                "Workplace Health & Hygiene (Bangladesh Labour Act, 2006 · Secs. 51–60): Minimum 9.5 m³ per worker (space > 4.25m excluded) and drinking water marked in Bengali.",
+                "Sale of Goods (Sale of Goods Act, 1930 · Sec. 2(7)): Types of goods, Sale vs. Agreement to Sell, Condition vs. Warranty, and Caveat Emptor exceptions."
+            ),
+            actionLabel = "Acknowledge Rules & Regulations",
+            actionTarget = SupportActionTarget.ACKNOWLEDGE_RULES_AND_REGULATIONS
+        ),
+        SupportChecklistArticle(
             id = "support_offline",
             categoryTag = "CONNECTIVITY & PACKS",
             title = "Offline Translation & Low-Signal Recovery",

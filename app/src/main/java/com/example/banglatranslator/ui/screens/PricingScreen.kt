@@ -140,7 +140,7 @@ fun PricingScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Sell progress, not unlimited human time.",
+                                text = "Guided practice, structured lessons, and measurable progress.",
                                 color = Color.White.copy(alpha = 0.8f),
                                 fontSize = 11.sp,
                                 fontStyle = FontStyle.Italic
@@ -802,6 +802,13 @@ fun PricingScreen(
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (resolvedRate.regionalClarityNote.isNotBlank()) {
+                            Text(
+                                text = resolvedRate.regionalClarityNote,
+                                fontSize = 10.5.sp,
+                                color = TealDark.copy(alpha = 0.85f)
+                            )
+                        }
 
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 4.dp),
@@ -1000,7 +1007,7 @@ fun PricingScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Plans unlock the learning system and coaching ecosystem. They do not promise unlimited human time.",
+                        text = "Plans unlock structured learning modules and guided coaching. 1:1 private sessions are booked separately.",
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1055,6 +1062,13 @@ fun PricingScreen(
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (resolved.regionalClarityNote.isNotBlank()) {
+                        Text(
+                            text = resolved.regionalClarityNote,
+                            fontSize = 11.sp,
+                            color = TealDark
+                        )
+                    }
                     Text(
                         text = plan.tagline,
                         fontSize = 13.sp,

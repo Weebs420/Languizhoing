@@ -101,6 +101,7 @@ data class LabelingAuditRule(
 )
 
 enum class SupportActionTarget {
+    ACKNOWLEDGE_RULES_AND_REGULATIONS,
     OPEN_APP_GUIDE,
     OPEN_OFFLINE_PACKS,
     OPEN_URGENT_SOS,

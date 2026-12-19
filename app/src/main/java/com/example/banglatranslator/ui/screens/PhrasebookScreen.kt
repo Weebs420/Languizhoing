@@ -1,5 +1,6 @@
 package com.example.banglatranslator.ui.screens
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,6 +45,7 @@ import com.example.banglatranslator.model.TactileCueProfile
 import com.example.banglatranslator.model.Tone
 import com.example.banglatranslator.ui.components.CheckInsPausedStatusPill
 import com.example.banglatranslator.ui.components.ContextualCheckInCard
+import com.example.banglatranslator.ui.components.DeferredWorkflowSummaryCard
 import com.example.banglatranslator.ui.components.PhraseMomentExpander
 import com.example.banglatranslator.ui.components.PhrasebookToneStoryBanner
 import com.example.banglatranslator.ui.components.rememberTactileFeedbackController
@@ -187,10 +190,12 @@ fun PhrasebookScreen(
                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     ContextualCheckInCard(
                         prompt = prompt,
-                        onSelectOption = { option ->
+                        onSelectOption = { option, selectedApp, openEndedNote ->
                             tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
                             ContextualInterviewRepository.submitQuickAnswer(
                                 option = option,
+                                selectedExternalApp = selectedApp,
+                                openEndedNote = openEndedNote,
                                 sourceContext = prompt.contextSnippet
                             )
                             Toast.makeText(context, option.confirmationMessage, Toast.LENGTH_SHORT).show()
@@ -198,6 +203,42 @@ fun PhrasebookScreen(
                         onSkipOnce = {
                             tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
                             ContextualInterviewRepository.dismissCurrentPrompt()
+                        },
+                        onPauseBusyNow = {
+                            tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                            ContextualInterviewRepository.pauseForBusyNow()
+                            Toast.makeText(
+                                context,
+                                "Got it — check-ins paused so you can focus",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    )
+                }
+            }
+        }
+
+        val phrasebookWrapUp = contextualState.wrapUpSummary?.takeIf { !contextualState.isBusyPaused }
+        AnimatedVisibility(
+            visible = phrasebookWrapUp != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            phrasebookWrapUp?.let { summary ->
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    DeferredWorkflowSummaryCard(
+                        summary = summary,
+                        onConfirmSummary = {
+                            tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
+                            ContextualInterviewRepository.confirmWrapUpSummary()
+                        },
+                        onSubmitCorrection = { correction ->
+                            tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
+                            ContextualInterviewRepository.submitWrapUpCorrection(correction)
+                        },
+                        onDismiss = {
+                            tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                            ContextualInterviewRepository.dismissWrapUpSummary()
                         },
                         onPauseBusyNow = {
                             tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
@@ -397,9 +438,9 @@ fun PhrasebookScreen(
                                         Toast.makeText(context, "Copied phrase", Toast.LENGTH_SHORT).show()
                                     },
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .weight(0.95f)
                                         .heightIn(min = 48.dp)
                                         .testTag("phrase_copy_${item.id}")
                                 ) {
@@ -409,12 +450,43 @@ fun PhrasebookScreen(
                                         modifier = Modifier.size(15.dp),
                                         tint = if (copiedId == item.id) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
                                     Text(
                                         text = if (copiedId == item.id) "Copied" else "Copy",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (copiedId == item.id) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                        val shareBody = "${item.bangla} — ${item.english}"
+                                        val sendIntent = Intent().apply {
+                                            action = Intent.ACTION_SEND
+                                            putExtra(Intent.EXTRA_TEXT, shareBody)
+                                            type = "text/plain"
+                                        }
+                                        context.startActivity(Intent.createChooser(sendIntent, "Share phrase via"))
+                                        ContextualInterviewRepository.recordPhrasebookRealUse(
+                                            phraseBangla = item.bangla,
+                                            category = item.category,
+                                            isShare = true
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("phrase_share_${item.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = "Share phrase",
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }

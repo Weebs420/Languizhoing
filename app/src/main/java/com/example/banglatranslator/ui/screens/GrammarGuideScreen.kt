@@ -98,7 +98,7 @@ fun GrammarGuideScreen(modifier: Modifier = Modifier) {
                 )
                 .padding(horizontal = 20.dp, vertical = 20.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -118,7 +118,7 @@ fun GrammarGuideScreen(modifier: Modifier = Modifier) {
                 }
                 Text(
                     text = "Native speaker nuances, 3-tier honorifics, colloquial slang & dialects",
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = Color.White.copy(alpha = 0.88f),
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 )

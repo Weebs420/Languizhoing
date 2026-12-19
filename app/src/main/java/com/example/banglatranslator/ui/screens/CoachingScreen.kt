@@ -528,6 +528,19 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                             }
                         }
 
+                        Text(
+                            text = resolvedRate.billingNote,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (resolvedRate.regionalClarityNote.isNotBlank()) {
+                            Text(
+                                text = resolvedRate.regionalClarityNote,
+                                fontSize = 10.5.sp,
+                                color = TealDark.copy(alpha = 0.85f)
+                            )
+                        }
+
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 4.dp),
                             color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
@@ -849,7 +862,7 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Plans unlock the learning system and coaching ecosystem. They do not promise unlimited human time.",
+                        text = "Plans unlock structured learning modules and guided coaching. 1:1 private sessions are booked separately.",
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -912,6 +925,13 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (resolved.regionalClarityNote.isNotBlank()) {
+                        Text(
+                            text = resolved.regionalClarityNote,
+                            fontSize = 11.sp,
+                            color = TealDark
+                        )
+                    }
                     Text(
                         text = tier.tagline,
                         fontSize = 13.sp,
