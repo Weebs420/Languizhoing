@@ -27,7 +27,8 @@ data class CoachProfile(
     val specialty: String,
     val bdtHourly: Int,
     val usdHourly: Int,
-    val bio: String
+    val bio: String,
+    val languageId: String = "english"
 )
 
 data class LearningMetric(

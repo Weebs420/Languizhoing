@@ -25,9 +25,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.banglatranslator.data.CoachEarningsRepository
 import com.example.banglatranslator.data.CoachingRepository
 import com.example.banglatranslator.data.FlashcardSrsRepository
 import com.example.banglatranslator.data.IntroPricingRepository
+import com.example.banglatranslator.data.MultiLanguageCoachingRepository
 import com.example.banglatranslator.data.ProcessingLevelRepository
 import com.example.banglatranslator.data.ProductLifecycleRepository
 import com.example.banglatranslator.data.PromotionalMixRepository
@@ -39,14 +41,20 @@ import com.example.banglatranslator.model.CoachingTier
 import com.example.banglatranslator.model.CurrencyRegion
 import com.example.banglatranslator.model.TactileCueProfile
 import com.example.banglatranslator.ui.components.ActiveSessionPrepBannerCard
+import com.example.banglatranslator.ui.components.CoachApplicationBottomSheet
+import com.example.banglatranslator.ui.components.CoachEarningOpportunityCard
 import com.example.banglatranslator.ui.components.CoachStandardsBannerCard
 import com.example.banglatranslator.ui.components.CoachStandardsSheet
+import com.example.banglatranslator.ui.components.CoachingLanguageTrackBar
 import com.example.banglatranslator.ui.components.ConciergeBookingBottomSheet
 import com.example.banglatranslator.ui.components.ConciergeTrialBookingCard
+import com.example.banglatranslator.ui.components.LanguageStarterPracticeCard
 import com.example.banglatranslator.ui.components.ReflectiveLearningRecapCard
+import com.example.banglatranslator.ui.components.RequestFutureLanguageSheet
 import com.example.banglatranslator.ui.components.ResellerApplicationBottomSheet
 import com.example.banglatranslator.ui.components.ResellerIncentiveCard
 import com.example.banglatranslator.ui.components.SessionPrepBookingSheet
+import com.example.banglatranslator.ui.components.TierLanguageTrackStrip
 import com.example.banglatranslator.ui.components.rememberTactileFeedbackController
 import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
@@ -59,6 +67,8 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         PromotionalMixRepository.init(context)
         PushPullStrategyRepository.init(context)
+        MultiLanguageCoachingRepository.init(context)
+        CoachEarningsRepository.init(context)
     }
     val tactile = rememberTactileFeedbackController()
     var selectedSubTab by remember { mutableStateOf(0) } // 0 = Plans & Pricing, 1 = 1:1 Mentors & Progress
@@ -70,6 +80,17 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
     var showCoachStandardsSheet by remember { mutableStateOf(false) }
     var showConciergeSheet by remember { mutableStateOf(false) }
     var showResellerSheet by remember { mutableStateOf(false) }
+    var showCoachApplySheet by remember { mutableStateOf(false) }
+    var showFutureLanguagesSheet by remember { mutableStateOf(false) }
+    var showAllLanguageCoaches by remember { mutableStateOf(false) }
+    val selectedLanguageId by MultiLanguageCoachingRepository.selectedLanguageId.collectAsState()
+    val practicedPhraseIds by MultiLanguageCoachingRepository.practicedPhraseIds.collectAsState()
+    val requestedLanguages by MultiLanguageCoachingRepository.requestedLanguages.collectAsState()
+    val activeLanguageTrack = remember(selectedLanguageId) {
+        MultiLanguageCoachingRepository.getTrack(selectedLanguageId)
+    }
+    val coachEarningsConfig by CoachEarningsRepository.config.collectAsState()
+    val coachApplication by CoachEarningsRepository.coachApplication.collectAsState()
     val conciergeBooking by PromotionalMixRepository.conciergeBooking.collectAsState()
     val resellerApplication by PushPullStrategyRepository.resellerApplication.collectAsState()
     val lastSavedPrep by ServiceCharacteristicsRepository.lastSavedBooking.collectAsState()
@@ -216,6 +237,13 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            // Multi-Language Coaching Track Switcher (synced across Plans & Mentors tabs)
+            CoachingLanguageTrackBar(
+                selectedLanguageId = selectedLanguageId,
+                onSelectLanguage = { MultiLanguageCoachingRepository.selectLanguage(it) },
+                onOpenFutureLanguages = { showFutureLanguagesSheet = true }
+            )
+
             // Region & Currency Toggle (Bangladesh vs International)
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -380,8 +408,13 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
             CoachingRepository.tiers.forEach { tier ->
                 val isCurrent = currentActiveTierId == tier.id
                 val priceSymbol = if (selectedRegion == CurrencyRegion.BANGLADESH) "৳" else "$"
-                val resolvedRate = remember(tier.id, selectedRegion, selectedBillingCycle) {
-                    IntroPricingRepository.resolveRate(tier, selectedRegion, selectedBillingCycle)
+                val resolvedRate = remember(tier.id, selectedRegion, selectedBillingCycle, selectedLanguageId) {
+                    MultiLanguageCoachingRepository.resolveLanguageTierPrice(
+                        tier,
+                        selectedRegion,
+                        selectedBillingCycle,
+                        selectedLanguageId
+                    )
                 }
 
                 Card(
@@ -580,6 +613,11 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                             }
                         }
 
+                        TierLanguageTrackStrip(
+                            tierId = tier.id,
+                            languageTrack = activeLanguageTrack
+                        )
+
                         Spacer(modifier = Modifier.height(4.dp))
 
                         // Plan Action Button
@@ -654,7 +692,14 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                         }
                     }
 
-                    CoachingRepository.progressMetrics.forEach { metric ->
+                    // Interactive starter drills for the active language
+                    LanguageStarterPracticeCard(
+                        track = activeLanguageTrack,
+                        practicedPhraseIds = practicedPhraseIds,
+                        onTogglePracticed = { MultiLanguageCoachingRepository.togglePhrasePracticed(it) }
+                    )
+
+                    activeLanguageTrack.progressMetrics.forEach { metric ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -729,6 +774,20 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                 }
             )
 
+            // Coach Earning Opportunity: 4-stream interactive estimator + Apply to Teach
+            CoachEarningOpportunityCard(
+                languageId = selectedLanguageId,
+                region = selectedRegion,
+                config = coachEarningsConfig,
+                existingApplication = coachApplication,
+                onUpdateConfig = { transform -> CoachEarningsRepository.updateConfig(transform) },
+                onOpenApplySheet = { showCoachApplySheet = true },
+                onCancelApplication = {
+                    CoachEarningsRepository.cancelCoachApplication()
+                    Toast.makeText(context, "Coach application canceled", Toast.LENGTH_SHORT).show()
+                }
+            )
+
             // Latest Co-Created 1:1 Session Prep Brief (if scheduled)
             lastSavedPrep?.let { record ->
                 ActiveSessionPrepBannerCard(record = record)
@@ -777,7 +836,49 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
                     )
 
-                    CoachingRepository.coaches.forEach { coach ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = !showAllLanguageCoaches,
+                            onClick = { showAllLanguageCoaches = false },
+                            label = {
+                                Text(
+                                    "${activeLanguageTrack.flag} ${activeLanguageTrack.name} Coaches",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("coaches_filter_active_lang")
+                        )
+                        FilterChip(
+                            selected = showAllLanguageCoaches,
+                            onClick = { showAllLanguageCoaches = true },
+                            label = {
+                                Text(
+                                    "All Languages (${MultiLanguageCoachingRepository.allCoaches().size})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("coaches_filter_all_langs")
+                        )
+                    }
+
+                    val displayedCoaches = remember(showAllLanguageCoaches, selectedLanguageId) {
+                        if (showAllLanguageCoaches) {
+                            MultiLanguageCoachingRepository.allCoaches()
+                        } else {
+                            MultiLanguageCoachingRepository.coachesForLanguage(selectedLanguageId)
+                        }
+                    }
+
+                    displayedCoaches.forEach { coach ->
                         val coachRate = if (selectedRegion == CurrencyRegion.BANGLADESH) "৳${coach.bdtHourly}/hr" else "$${coach.usdHourly}/hr"
 
                         Surface(
@@ -926,7 +1027,12 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
             },
             text = {
                 val symbol = if (selectedRegion == CurrencyRegion.BANGLADESH) "৳" else "$"
-                val resolved = IntroPricingRepository.resolveRate(tier, selectedRegion, selectedBillingCycle)
+                val resolved = MultiLanguageCoachingRepository.resolveLanguageTierPrice(
+                    tier,
+                    selectedRegion,
+                    selectedBillingCycle,
+                    selectedLanguageId
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1043,6 +1149,32 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
                 Toast.makeText(context, "Partner application saved on device", Toast.LENGTH_SHORT).show()
             },
             onDismiss = { showResellerSheet = false }
+        )
+    }
+
+    if (showFutureLanguagesSheet) {
+        RequestFutureLanguageSheet(
+            requestedLanguages = requestedLanguages,
+            onToggleSuggested = { MultiLanguageCoachingRepository.toggleRequestedLanguage(it) },
+            onAddCustomLanguage = { MultiLanguageCoachingRepository.addCustomRequestedLanguage(it) },
+            onDismiss = { showFutureLanguagesSheet = false }
+        )
+    }
+
+    if (showCoachApplySheet) {
+        val currentEstimate = remember(selectedLanguageId, selectedRegion, coachEarningsConfig) {
+            CoachEarningsRepository.estimateMonthly(selectedLanguageId, selectedRegion, coachEarningsConfig)
+        }
+        CoachApplicationBottomSheet(
+            existing = coachApplication,
+            defaultLanguageName = activeLanguageTrack.name,
+            defaultHourlyText = "${currentEstimate.money(currentEstimate.effectiveHourlyRate)}/hr",
+            onSave = { name, langName, streams, avail, hourly, exp, contact ->
+                CoachEarningsRepository.saveCoachApplication(name, langName, streams, avail, hourly, exp, contact)
+                showCoachApplySheet = false
+                Toast.makeText(context, "Coach application saved on device", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showCoachApplySheet = false }
         )
     }
 }

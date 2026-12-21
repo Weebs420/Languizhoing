@@ -61,18 +61,20 @@ fun PartnerBulkCalculatorCard(
     onSelectRole: (String) -> Unit,
     onSelectTierId: (String) -> Unit,
     onChangeSeats: (Int) -> Unit,
+    selectedLanguageId: String = "english",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val tactile = rememberTactileFeedbackController()
     var isExpanded by remember { mutableStateOf(false) }
 
-    val quote: BulkQuoteCalculation = remember(selectedRole, selectedTierId, seatCount, selectedRegion) {
+    val quote: BulkQuoteCalculation = remember(selectedRole, selectedTierId, seatCount, selectedRegion, selectedLanguageId) {
         PushPullStrategyRepository.calculateQuote(
             partnerRole = selectedRole,
             tierId = selectedTierId,
             seats = seatCount,
-            region = selectedRegion
+            region = selectedRegion,
+            languageId = selectedLanguageId
         )
     }
 

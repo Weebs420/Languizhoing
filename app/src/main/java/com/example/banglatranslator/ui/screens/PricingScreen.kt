@@ -34,15 +34,20 @@ import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.CoachingRepository
 import com.example.banglatranslator.data.ConsumerClassificationRepository
 import com.example.banglatranslator.data.IntroPricingRepository
+import com.example.banglatranslator.data.MultiLanguageCoachingRepository
 import com.example.banglatranslator.data.PromotionalMixRepository
 import com.example.banglatranslator.data.PushPullStrategyRepository
 import com.example.banglatranslator.model.BillingCycle
 import com.example.banglatranslator.model.CoachingTier
 import com.example.banglatranslator.model.CurrencyRegion
+import com.example.banglatranslator.ui.components.CoachingLanguageTrackBar
+import com.example.banglatranslator.ui.components.LanguageDifficultyRankingCard
 import com.example.banglatranslator.ui.components.LimitedTimePromoOfferCard
 import com.example.banglatranslator.ui.components.PartnerBulkCalculatorCard
+import com.example.banglatranslator.ui.components.RequestFutureLanguageSheet
 import com.example.banglatranslator.ui.components.SampleLessonPreviewSheet
 import com.example.banglatranslator.ui.components.SampleLessonPreviewTriggerCard
+import com.example.banglatranslator.ui.components.TierLanguageTrackStrip
 import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
@@ -57,11 +62,18 @@ fun PricingScreen(
     LaunchedEffect(Unit) {
         PromotionalMixRepository.init(context)
         PushPullStrategyRepository.init(context)
+        MultiLanguageCoachingRepository.init(context)
     }
     val promoOffer by PromotionalMixRepository.promoOffer.collectAsState()
     val bulkCalcRole by PushPullStrategyRepository.selectedCalcRole.collectAsState()
     val bulkCalcTierId by PushPullStrategyRepository.selectedCalcTierId.collectAsState()
     val bulkCalcSeats by PushPullStrategyRepository.selectedCalcSeats.collectAsState()
+    val selectedLanguageId by MultiLanguageCoachingRepository.selectedLanguageId.collectAsState()
+    val requestedLanguages by MultiLanguageCoachingRepository.requestedLanguages.collectAsState()
+    val activeLanguageTrack = remember(selectedLanguageId) {
+        MultiLanguageCoachingRepository.getTrack(selectedLanguageId)
+    }
+    var showFutureLanguagesSheet by remember { mutableStateOf(false) }
     var selectedRegion by remember { mutableStateOf(CurrencyRegion.BANGLADESH) }
     var selectedBillingCycle by remember { mutableStateOf(BillingCycle.MONTHLY) }
     var activeTierId by remember { mutableStateOf("free") }
@@ -242,12 +254,26 @@ fun PricingScreen(
                 }
             }
 
+            // Multi-Language Coaching Track Selector (applies across every tier & category)
+            CoachingLanguageTrackBar(
+                selectedLanguageId = selectedLanguageId,
+                onSelectLanguage = { MultiLanguageCoachingRepository.selectLanguage(it) },
+                onOpenFutureLanguages = { showFutureLanguagesSheet = true }
+            )
+
+            // Difficulty & Demand Ranking Table (tap any language to update category prices)
+            LanguageDifficultyRankingCard(
+                selectedLanguageId = selectedLanguageId,
+                onSelectLanguage = { MultiLanguageCoachingRepository.selectLanguage(it) }
+            )
+
             // Push Channel: Teacher, Coaching Center & Campus Reseller Bulk Discount Calculator
             PartnerBulkCalculatorCard(
                 selectedRegion = selectedRegion,
                 selectedRole = bulkCalcRole,
                 selectedTierId = bulkCalcTierId,
                 seatCount = bulkCalcSeats,
+                selectedLanguageId = selectedLanguageId,
                 onSelectRole = { PushPullStrategyRepository.setCalcRole(it) },
                 onSelectTierId = { PushPullStrategyRepository.setCalcTierId(it) },
                 onChangeSeats = { PushPullStrategyRepository.setCalcSeats(it) }
@@ -441,11 +467,12 @@ fun PricingScreen(
                                     color = TealDark
                                 )
                                 val recSymbol = if (selectedRegion == CurrencyRegion.BANGLADESH) "৳" else "$"
-                                val recResolved = remember(matchedRecommendedTier.id, selectedRegion, selectedBillingCycle) {
-                                    IntroPricingRepository.resolveRate(
+                                val recResolved = remember(matchedRecommendedTier.id, selectedRegion, selectedBillingCycle, selectedLanguageId) {
+                                    MultiLanguageCoachingRepository.resolveLanguageTierPrice(
                                         matchedRecommendedTier,
                                         selectedRegion,
-                                        selectedBillingCycle
+                                        selectedBillingCycle,
+                                        selectedLanguageId
                                     )
                                 }
                                 Row(
@@ -615,8 +642,13 @@ fun PricingScreen(
                 val isActive = activeTierId == tier.id
                 val isGoalMatch = selectedGoal.recommendedTierId == tier.id
                 val priceSymbol = if (selectedRegion == CurrencyRegion.BANGLADESH) "৳" else "$"
-                val resolvedRate = remember(tier.id, selectedRegion, selectedBillingCycle) {
-                    IntroPricingRepository.resolveRate(tier, selectedRegion, selectedBillingCycle)
+                val resolvedRate = remember(tier.id, selectedRegion, selectedBillingCycle, selectedLanguageId) {
+                    MultiLanguageCoachingRepository.resolveLanguageTierPrice(
+                        tier,
+                        selectedRegion,
+                        selectedBillingCycle,
+                        selectedLanguageId
+                    )
                 }
 
                 Card(
@@ -864,6 +896,12 @@ fun PricingScreen(
                             }
                         }
 
+                        // Per-category highlights for the selected coaching language
+                        TierLanguageTrackStrip(
+                            tierId = tier.id,
+                            languageTrack = activeLanguageTrack
+                        )
+
                         Spacer(modifier = Modifier.height(4.dp))
 
                         // Action Button
@@ -1051,7 +1089,12 @@ fun PricingScreen(
     // Confirmation Dialog synchronized with selected BillingCycle & CurrencyRegion
     selectedPlanDialog?.let { plan ->
         val priceSymbol = if (selectedRegion == CurrencyRegion.BANGLADESH) "৳" else "$"
-        val resolved = IntroPricingRepository.resolveRate(plan, selectedRegion, selectedBillingCycle)
+        val resolved = MultiLanguageCoachingRepository.resolveLanguageTierPrice(
+            plan,
+            selectedRegion,
+            selectedBillingCycle,
+            selectedLanguageId
+        )
 
         AlertDialog(
             onDismissRequest = { selectedPlanDialog = null },
@@ -1140,6 +1183,15 @@ fun PricingScreen(
                 }
             },
             onDismiss = { showSampleLessonSheet = false }
+        )
+    }
+
+    if (showFutureLanguagesSheet) {
+        RequestFutureLanguageSheet(
+            requestedLanguages = requestedLanguages,
+            onToggleSuggested = { MultiLanguageCoachingRepository.toggleRequestedLanguage(it) },
+            onAddCustomLanguage = { MultiLanguageCoachingRepository.addCustomRequestedLanguage(it) },
+            onDismiss = { showFutureLanguagesSheet = false }
         )
     }
 }

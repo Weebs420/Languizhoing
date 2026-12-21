@@ -35,7 +35,9 @@ data class BulkQuoteCalculation(
     val discountAmount: Double,
     val partnerTotal: Double,
     val costPerSeat: Double,
-    val currencySymbol: String
+    val currencySymbol: String,
+    val languageName: String = "English",
+    val difficultyDemandLabel: String = "Diff 3/10 · Base rate"
 ) {
     private fun formatAmount(value: Double): String {
         return if (region == CurrencyRegion.BANGLADESH) {
@@ -52,6 +54,7 @@ data class BulkQuoteCalculation(
 
     fun formattedQuoteMessage(): String = buildString {
         appendLine("Bhasha AI — Push Partner Bulk Quote")
+        appendLine("Language Track: $languageName ($difficultyDemandLabel)")
         appendLine("Partner Type: $partnerRole")
         appendLine("Plan Tier: ${tier.tierName} (Monthly Seats)")
         appendLine("Seats: $seatCount (+ $freeEducatorSeats free educator seat${if (freeEducatorSeats == 1) "" else "s"})")
@@ -217,11 +220,18 @@ object PushPullStrategyRepository {
         partnerRole: String,
         tierId: String,
         seats: Int,
-        region: CurrencyRegion
+        region: CurrencyRegion,
+        languageId: String = "english"
     ): BulkQuoteCalculation {
         val safeSeats = seats.coerceIn(5, 250)
         val tier = bulkTierOptions.firstOrNull { it.tierId == tierId } ?: bulkTierOptions.first()
-        val unitPrice = if (region == CurrencyRegion.BANGLADESH) tier.retailMonthlyBdt else tier.retailMonthlyUsd
+        val track = MultiLanguageCoachingRepository.getTrack(languageId)
+        val baseUnitPrice = if (region == CurrencyRegion.BANGLADESH) tier.retailMonthlyBdt else tier.retailMonthlyUsd
+        val unitPrice = if (region == CurrencyRegion.BANGLADESH) {
+            ((baseUnitPrice * track.priceMultiplier) / 10.0).let { kotlin.math.round(it) * 10.0 }
+        } else {
+            kotlin.math.round(baseUnitPrice * track.priceMultiplier * 2.0) / 2.0
+        }
         val symbol = if (region == CurrencyRegion.BANGLADESH) "৳" else "$"
         val discountPercent = discountPercentForSeats(safeSeats)
         val retailTotal = unitPrice * safeSeats
@@ -241,7 +251,9 @@ object PushPullStrategyRepository {
             discountAmount = discountAmount,
             partnerTotal = partnerTotal,
             costPerSeat = costPerSeat,
-            currencySymbol = symbol
+            currencySymbol = symbol,
+            languageName = track.name,
+            difficultyDemandLabel = "Diff ${track.difficultyScore}/10 · ${track.demandLevel} demand · ${track.multiplierLabel()}"
         )
     }
 
