@@ -25,7 +25,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.banglatranslator.data.GeminiTranslationService
+import com.example.banglatranslator.data.ai.AiOrchestrator
 import com.example.banglatranslator.data.ProductPortfolioRepository
 import com.example.banglatranslator.data.ServiceCharacteristicsRepository
 import com.example.banglatranslator.model.DocumentParagraphTranslation
@@ -106,14 +106,14 @@ fun DocumentStudioBottomSheet(
             translatedParagraphs = emptyList()
             val outputs = mutableListOf<DocumentParagraphTranslation>()
             paragraphs.forEachIndexed { idx, para ->
-                val res = GeminiTranslationService.translate(
-                    banglaText = para,
+                val res = AiOrchestrator.translate(
+                    text = para,
                     targetLanguage = targetLang,
                     tone = tone,
                     isBanglaToTarget = sourceLang == TargetLanguage.BANGLA,
                     sourceLanguage = sourceLang,
                     isClassicBanglaLayout = false
-                )
+                ).value
                 val reliability = ServiceCharacteristicsRepository.evaluateTranslationReliability(res)
                 outputs.add(
                     DocumentParagraphTranslation(

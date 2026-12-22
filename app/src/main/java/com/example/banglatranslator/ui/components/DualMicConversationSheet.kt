@@ -29,7 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.banglatranslator.data.GeminiTranslationService
+import com.example.banglatranslator.data.ai.AiOrchestrator
 import com.example.banglatranslator.model.ConversationTurn
 import com.example.banglatranslator.model.TactileCueProfile
 import com.example.banglatranslator.model.TargetLanguage
@@ -91,13 +91,13 @@ fun DualMicConversationSheet(
         isTranslatingTurn = true
         tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
         coroutineScope.launch {
-            val res = GeminiTranslationService.translate(
-                banglaText = clean,
+            val res = AiOrchestrator.translate(
+                text = clean,
                 targetLanguage = dst,
                 tone = Tone.NEUTRAL,
                 isBanglaToTarget = src == TargetLanguage.BANGLA,
                 sourceLanguage = src
-            )
+            ).value
             val turn = ConversationTurn(
                 id = "turn_${System.currentTimeMillis()}_${turns.size}",
                 speakerSide = side,

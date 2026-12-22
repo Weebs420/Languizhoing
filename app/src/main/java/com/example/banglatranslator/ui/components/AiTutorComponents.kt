@@ -42,9 +42,11 @@ import com.example.banglatranslator.model.SessionDuration
 import com.example.banglatranslator.model.SponsorActionTarget
 import com.example.banglatranslator.model.TimePressure
 import com.example.banglatranslator.model.TopicFamiliarity
+import com.example.banglatranslator.model.TutorBlockType
 import com.example.banglatranslator.model.TutorCorrection
 import com.example.banglatranslator.model.TutorMessage
 import com.example.banglatranslator.model.TutorMessageRole
+import com.example.banglatranslator.model.TutorResponseBlock
 import com.example.banglatranslator.model.TutorSponsorAd
 import com.example.banglatranslator.ui.theme.CefrA1
 import com.example.banglatranslator.ui.theme.CefrB1
@@ -506,11 +508,13 @@ fun TutorMessageBubble(
     corrections: List<TutorCorrection>,
     onPracticeError: (TutorCorrection) -> Unit,
     modifier: Modifier = Modifier,
+    blocks: List<TutorResponseBlock> = emptyList(),
     feedback: ReplyFeedback? = null,
     onRateFeedback: ((ReplyFeedback) -> Unit)? = null
 ) {
     val isUser = message.role == TutorMessageRole.USER
-    var expandCorrections by remember(message.timestamp) { mutableStateOf(corrections.isNotEmpty()) }
+    val hasCorrectionBlock = blocks.any { it.type == TutorBlockType.CORRECTION }
+    var expandCorrections by remember(message.timestamp) { mutableStateOf(corrections.isNotEmpty() && !hasCorrectionBlock) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -557,7 +561,90 @@ fun TutorMessageBubble(
             }
         }
 
-        if (!isUser && corrections.isNotEmpty()) {
+        if (!isUser && blocks.isNotEmpty()) {
+            Spacer(Modifier.height(BhashaSpacing.xs + 2.dp))
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .testTag("tutor_typed_blocks"),
+                verticalArrangement = Arrangement.spacedBy(BhashaSpacing.xs + 2.dp)
+            ) {
+                blocks.forEachIndexed { index, block ->
+                    val accent = when (block.type) {
+                        TutorBlockType.CORRECTION -> CefrC1
+                        TutorBlockType.EXPLANATION -> CefrB1
+                        TutorBlockType.EXAMPLE -> CefrA1
+                        TutorBlockType.PRACTICE -> TealPrimary
+                    }
+                    val icon = when (block.type) {
+                        TutorBlockType.CORRECTION -> Icons.Default.AutoFixHigh
+                        TutorBlockType.EXPLANATION -> Icons.Default.Lightbulb
+                        TutorBlockType.EXAMPLE -> Icons.Default.FormatQuote
+                        TutorBlockType.PRACTICE -> Icons.Default.Bolt
+                    }
+                    val matchingCorrection = if (block.type == TutorBlockType.CORRECTION) {
+                        corrections.firstOrNull {
+                            it.pattern.equals(block.title, ignoreCase = true)
+                        } ?: corrections.firstOrNull()
+                    } else {
+                        null
+                    }
+                    Surface(
+                        shape = BhashaShapes.medium,
+                        color = accent.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tutor_block_${block.type.name.lowercase()}_$index")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = BhashaSpacing.md, vertical = BhashaSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(BhashaSpacing.xs)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(BhashaSpacing.xs + 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = block.type.label,
+                                    tint = accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "${block.type.label.uppercase()} · ${block.title}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = formatTutorMarkdown(block.body),
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (matchingCorrection != null) {
+                                TextButton(
+                                    onClick = { onPracticeError(matchingCorrection) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("practice_block_correction_btn_$index")
+                                ) {
+                                    Icon(Icons.Default.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(BhashaSpacing.xs))
+                                    Text("Practice this pattern", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!isUser && corrections.isNotEmpty() && !hasCorrectionBlock) {
             Spacer(Modifier.height(6.dp))
             Surface(
                 shape = RoundedCornerShape(14.dp),

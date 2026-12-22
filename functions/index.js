@@ -10,10 +10,20 @@ const {
   validateTutorRequest,
   assemblePromptLayers,
   validateAndNormalizeModelOutput,
+  validateChatRequest,
+  normalizeChatResponse,
   checkDurableQuota,
   callGeminiTutor,
+  callGeminiChat,
   apiError,
 } = require("./tutor");
+const {
+  validateTranslationRequest,
+  assembleTranslationPrompt,
+  validateAndNormalizeTranslationOutput,
+  callGeminiTranslation,
+  verifyTranslationCaller,
+} = require("./translation");
 
 const ELEVENLABS_API_KEY = defineSecret("ELEVENLABS_API_KEY");
 const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
@@ -318,6 +328,163 @@ exports.tutorTurns = onRequest(
       res.status(200).json(normalized.value);
     } catch {
       const err = apiError(502, "UPSTREAM_FAILURE", "Tutor request failed.");
+      res.status(err.status).json(err.body);
+    }
+  }
+);
+
+exports.tutorChat = onRequest(
+  {
+    region: "us-central1",
+    cors: false,
+    maxInstances: 5,
+    timeoutSeconds: 30,
+    secrets: [GEMINI_API_KEY],
+  },
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+
+    if (req.method !== "POST") {
+      const err = apiError(405, "METHOD_NOT_ALLOWED", "Only POST is supported.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const contentType = req.header("Content-Type") || "";
+    if (!contentType.toLowerCase().includes("application/json")) {
+      const err = apiError(415, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const callerId = await verifyCaller(req);
+    if (!callerId) {
+      const err = apiError(401, "UNAUTHORIZED", "Valid App Check or Firebase Auth token required.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const validated = validateChatRequest(req.body);
+    if (validated.error) {
+      res.status(validated.error.status).json(validated.error.body);
+      return;
+    }
+
+    try {
+      const db = admin.firestore();
+      const quota = await checkDurableQuota(db, callerId);
+      if (!quota.allowed) {
+        const err = apiError(429, "QUOTA_EXCEEDED", "Daily tutor turn limit reached. Try again tomorrow.");
+        res.status(err.status).json(err.body);
+        return;
+      }
+    } catch {
+      const err = apiError(503, "QUOTA_UNAVAILABLE", "Quota check is temporarily unavailable.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const apiKey = GEMINI_API_KEY.value();
+    if (!apiKey || apiKey.trim().length === 0) {
+      const err = apiError(503, "SERVICE_UNCONFIGURED", "Tutor chat service is not configured.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    try {
+      const modelRes = await callGeminiChat(validated.value, apiKey.trim());
+      if (modelRes.error) {
+        res.status(modelRes.error.status).json(modelRes.error.body);
+        return;
+      }
+      const normalized = normalizeChatResponse(modelRes.value);
+      if (normalized.error) {
+        res.status(normalized.error.status).json(normalized.error.body);
+        return;
+      }
+      // Never log raw learner text, tokens, or full AI responses
+      res.status(200).json(normalized.value);
+    } catch {
+      const err = apiError(502, "UPSTREAM_FAILURE", "Tutor chat request failed.");
+      res.status(err.status).json(err.body);
+    }
+  }
+);
+
+exports.translateText = onRequest(
+  {
+    region: "us-central1",
+    cors: false,
+    maxInstances: 5,
+    timeoutSeconds: 25,
+    secrets: [GEMINI_API_KEY],
+  },
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+
+    if (req.method !== "POST") {
+      const err = apiError(405, "METHOD_NOT_ALLOWED", "Only POST is supported.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const contentType = req.header("Content-Type") || "";
+    if (!contentType.toLowerCase().includes("application/json")) {
+      const err = apiError(415, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const callerId = await verifyTranslationCaller(req, admin);
+    if (!callerId) {
+      const err = apiError(401, "UNAUTHORIZED", "Valid Firebase App Check token required.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const validated = validateTranslationRequest(req.body);
+    if (validated.error) {
+      res.status(validated.error.status).json(validated.error.body);
+      return;
+    }
+
+    try {
+      const db = admin.firestore();
+      const quota = await checkDurableQuota(db, callerId, 120, "translation");
+      if (!quota.allowed) {
+        const err = apiError(429, "QUOTA_EXCEEDED", "Daily translation limit reached. Try again tomorrow.");
+        res.status(err.status).json(err.body);
+        return;
+      }
+    } catch {
+      const err = apiError(503, "QUOTA_UNAVAILABLE", "Translation quota check is temporarily unavailable.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const apiKey = GEMINI_API_KEY.value();
+    if (!apiKey || apiKey.trim().length === 0) {
+      const err = apiError(503, "SERVICE_UNCONFIGURED", "Translation service is not configured.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const prompt = assembleTranslationPrompt(validated.value);
+    try {
+      const modelRes = await callGeminiTranslation(prompt, apiKey.trim());
+      if (modelRes.error) {
+        res.status(modelRes.error.status).json(modelRes.error.body);
+        return;
+      }
+      const normalized = validateAndNormalizeTranslationOutput(modelRes.value);
+      if (normalized.error) {
+        res.status(normalized.error.status).json(normalized.error.body);
+        return;
+      }
+      // Never log raw learner text, tokens, or full AI responses
+      res.status(200).json(normalized.value);
+    } catch {
+      const err = apiError(502, "UPSTREAM_FAILURE", "Translation request failed.");
       res.status(err.status).json(err.body);
     }
   }

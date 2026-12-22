@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.model.TargetLanguage
+import com.example.banglatranslator.model.Tone
 import com.example.banglatranslator.ui.screens.*
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
@@ -43,12 +44,21 @@ data class TranslatorPrefill(
     val id: Long = System.currentTimeMillis()
 )
 
+data class TutorPracticePrefill(
+    val sourceText: String,
+    val translatedText: String,
+    val targetLanguage: TargetLanguage,
+    val tone: Tone,
+    val id: Long = System.currentTimeMillis()
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainApp() {
     var currentTab by remember { mutableStateOf(AppTab.TRANSLATE) }
     var coachingInitialSubTab by remember { mutableStateOf(0) }
     var translatorPrefill by remember { mutableStateOf<TranslatorPrefill?>(null) }
+    var tutorPracticePrefill by remember { mutableStateOf<TutorPracticePrefill?>(null) }
     var openVocabInFlashcards by remember { mutableStateOf(false) }
 
     // Intercept back button to return to Translate if on secondary tab
@@ -112,6 +122,10 @@ fun MainApp() {
                 onOpenVocabFlashcards = {
                     openVocabInFlashcards = true
                     currentTab = AppTab.VOCABULARY
+                },
+                onPracticeInTutor = { practice ->
+                    tutorPracticePrefill = practice
+                    currentTab = AppTab.AI_TUTOR
                 }
             )
             AppTab.PHRASEBOOK -> PhrasebookScreen(
@@ -142,6 +156,8 @@ fun MainApp() {
             )
             AppTab.AI_TUTOR -> AiTutorScreen(
                 modifier = screenModifier,
+                practicePrefill = tutorPracticePrefill,
+                onPracticePrefillConsumed = { tutorPracticePrefill = null },
                 onOpenHumanCoach = { subTab ->
                     coachingInitialSubTab = subTab
                     currentTab = AppTab.COACHING

@@ -2,6 +2,12 @@ package com.example.banglatranslator.data
 
 import android.util.Log
 import com.example.banglatranslator.BuildConfig
+import com.example.banglatranslator.data.ai.AiFallbackReason
+import com.example.banglatranslator.data.ai.AiOrchestrator
+import com.example.banglatranslator.data.ai.AiProviderKind
+import com.example.banglatranslator.data.ai.AiTelemetryEvent
+import com.example.banglatranslator.data.ai.ContextRetrievalRequest
+import com.example.banglatranslator.data.ai.LearnerContextRetriever
 import com.example.banglatranslator.model.AgentTeachingExperience
 import com.example.banglatranslator.model.CoachLanguage
 import com.example.banglatranslator.model.CoachOperatingState
@@ -23,11 +29,16 @@ import com.example.banglatranslator.model.SessionContext
 import com.example.banglatranslator.model.SessionDuration
 import com.example.banglatranslator.model.TimePressure
 import com.example.banglatranslator.model.TopicFamiliarity
+import com.example.banglatranslator.model.TutorBlockType
 import com.example.banglatranslator.model.TutorCorrection
 import com.example.banglatranslator.model.TutorMessage
 import com.example.banglatranslator.model.TutorPersona
 import com.example.banglatranslator.model.TutorProgressSnapshot
 import com.example.banglatranslator.model.TutorReply
+import com.example.banglatranslator.model.TutorResponseBlock
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -45,31 +56,43 @@ data class TutorGenerationOutcome(
 )
 
 /**
- * Reuses the existing BuildConfig.GEMINI_API_KEY REST configuration with a rich
- * Big Five persona + situational context + recurring-error-aware coaching fallback.
+ * Keyless conversational AI Tutor client.
+ * Routes live requests strictly to `TUTOR_CHAT_ENDPOINT_URL` (server holds Gemini secrets)
+ * and falls back deterministically to a persona + recurring-error-aware local coaching reply.
  */
 object AiTutorGeminiService {
 
     private const val TAG = "AiTutorGeminiService"
-    private const val API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-    private val CANDIDATE_MODELS = listOf(
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-2.0-flash"
-    )
-
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .writeTimeout(25, TimeUnit.SECONDS)
+    private val defaultClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
-    private fun getApiKey(): String = try {
-        BuildConfig.GEMINI_API_KEY
-    } catch (_: Throwable) {
-        ""
-    }.orEmpty().trim()
+    internal var endpointUrlOverride: (() -> String)? = null
+    internal var httpClientOverride: OkHttpClient? = null
+    internal var authTokenOverride: (() -> String?)? = null
+
+    private fun getChatEndpointUrl(): String {
+        val raw = endpointUrlOverride?.invoke() ?: try {
+            BuildConfig.TUTOR_CHAT_ENDPOINT_URL
+        } catch (_: Throwable) {
+            ""
+        }
+        return AiOrchestrator.normalizeEndpointUrl(raw)
+    }
+
+    fun isEndpointConfigured(): Boolean =
+        AiOrchestrator.validateHttpsEndpoint(getChatEndpointUrl()) == null
+
+    private fun fetchOptionalIdToken(): String? {
+        authTokenOverride?.let { return it()?.takeIf { tok -> tok.isNotBlank() } }
+        return runCatching {
+            val user = Firebase.auth.currentUser ?: return null
+            Tasks.await(user.getIdToken(false), 5, TimeUnit.SECONDS)?.token
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
 
     suspend fun generateReply(
         userMessage: String,
@@ -83,82 +106,125 @@ object AiTutorGeminiService {
         recurringErrors: List<RecurringError>,
         teachingExperience: AgentTeachingExperience? = null
     ): TutorGenerationOutcome = withContext(Dispatchers.IO) {
-        val apiKey = getApiKey()
-        if (apiKey.isBlank() || apiKey == "YOUR_GEMINI_API_KEY") {
+        val startMs = System.currentTimeMillis()
+        val chatEndpoint = getChatEndpointUrl()
+        val endpointIssue = AiOrchestrator.validateHttpsEndpoint(chatEndpoint)
+        if (endpointIssue != null) {
+            AiOrchestrator.recordTelemetry(
+                AiTelemetryEvent(
+                    feature = "tutor_chat",
+                    provider = AiProviderKind.LOCAL_FALLBACK,
+                    fallbackReason = endpointIssue,
+                    httpStatus = null,
+                    latencyMs = System.currentTimeMillis() - startMs
+                )
+            )
             return@withContext TutorGenerationOutcome(
                 reply = buildOfflineReply(userMessage, history, persona, language, skill, situation, profile, progress, recurringErrors),
                 isGeminiPowered = false,
-                notice = "Offline Tutor Mode: Add GEMINI_API_KEY in AI Studio Secrets for live Gemini replies."
+                notice = AiOrchestrator.buildTutorFallbackNotice(endpointIssue)
             )
         }
 
-        val systemInstruction = buildSystemPrompt(
-            persona, language, skill, situation, profile, progress, recurringErrors, teachingExperience
+        val retrieved = LearnerContextRetriever.retrieve(
+            ContextRetrievalRequest(
+                language = language,
+                skill = skill,
+                situation = situation,
+                profile = profile,
+                history = history,
+                recurringErrors = recurringErrors
+            )
         )
-        val contents = buildNormalizedContents(history, userMessage)
+        val systemInstruction = buildSystemPrompt(
+            persona, language, skill, situation, retrieved.sanitizedProfile, progress, retrieved.relevantErrors, teachingExperience
+        )
+        val contents = buildNormalizedContents(retrieved.filteredHistory, userMessage)
         val temperature = personaTemperature(persona)
-        var lastFailureReason = "cloud service unavailable"
-
-        for (model in CANDIDATE_MODELS) {
-            val payload = JSONObject().apply {
-                put("systemInstruction", JSONObject().apply {
-                    put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
-                })
-                put("contents", contents)
-                put("generationConfig", JSONObject().apply {
-                    put("responseMimeType", "application/json")
-                    put("temperature", temperature)
-                    put("maxOutputTokens", 1600)
-                    // thinkingConfig is only supported on Gemini 2.5+ models; sending it to 2.0 returns HTTP 400.
-                    if (model.startsWith("gemini-2.5")) {
-                        put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
-                    }
-                })
-            }
-
-            try {
-                val request = Request.Builder()
-                    .url("$API_BASE_URL/$model:generateContent?key=$apiKey")
-                    .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                    .build()
-                client.newCall(request).execute().use { response ->
-                    val body = response.body?.string()
-                    if (!response.isSuccessful || body.isNullOrBlank()) {
-                        lastFailureReason = when (response.code) {
-                            400 -> "HTTP 400 (request rejected)"
-                            401, 403 -> "HTTP ${response.code} (check GEMINI_API_KEY)"
-                            404 -> "HTTP 404 (model unavailable)"
-                            429 -> "HTTP 429 (quota reached)"
-                            else -> "HTTP ${response.code}"
-                        }
-                        Log.w(TAG, "Tutor model $model HTTP ${response.code}")
-                        return@use
-                    }
-                    val parsed = parseTutorResponse(body)
-                    if (parsed != null) {
-                        return@withContext TutorGenerationOutcome(
-                            reply = parsed,
-                            isGeminiPowered = true
-                        )
-                    } else {
-                        lastFailureReason = "empty or unreadable model reply"
-                        Log.w(TAG, "Tutor model $model returned unparseable body")
-                    }
-                }
-            } catch (e: Exception) {
-                lastFailureReason = e::class.simpleName ?: "network error"
-                Log.w(TAG, "Tutor model $model failed: ${e::class.simpleName}")
-            }
+        val proxyPayload = JSONObject().apply {
+            put("systemInstruction", systemInstruction)
+            put("contents", contents)
+            put("temperature", temperature)
+            put("language", language.code)
+            put("skill", skill.name)
+            put("personaId", persona.id)
+            put("supportLanguage", profile.supportLanguage.ifBlank { "Bangla" })
         }
-
+        val proxyResult = callChatProxy(chatEndpoint, proxyPayload)
+        if (proxyResult.reply != null) {
+            AiOrchestrator.recordTelemetry(
+                AiTelemetryEvent(
+                    feature = "tutor_chat",
+                    provider = AiProviderKind.SERVER_PROXY,
+                    fallbackReason = null,
+                    httpStatus = proxyResult.httpStatus,
+                    latencyMs = System.currentTimeMillis() - startMs
+                )
+            )
+            return@withContext TutorGenerationOutcome(
+                reply = proxyResult.reply,
+                isGeminiPowered = true
+            )
+        }
+        val fallbackReason = proxyResult.fallbackReason ?: AiFallbackReason.SERVICE_UNAVAILABLE
+        AiOrchestrator.recordTelemetry(
+            AiTelemetryEvent(
+                feature = "tutor_chat",
+                provider = AiProviderKind.LOCAL_FALLBACK,
+                fallbackReason = fallbackReason,
+                httpStatus = proxyResult.httpStatus,
+                latencyMs = System.currentTimeMillis() - startMs
+            )
+        )
         TutorGenerationOutcome(
             reply = buildOfflineReply(userMessage, history, persona, language, skill, situation, profile, progress, recurringErrors),
             isGeminiPowered = false,
-            notice = "Offline Tutor Mode ($lastFailureReason) — serving local coaching reply."
+            notice = AiOrchestrator.buildTutorFallbackNotice(fallbackReason)
         )
     }
 
-    private fun buildNormalizedContents(
+    private data class ProxyCallResult(
+        val reply: TutorReply? = null,
+        val fallbackReason: AiFallbackReason? = null,
+        val httpStatus: Int? = null
+    )
+
+    private fun callChatProxy(endpointUrl: String, payload: JSONObject): ProxyCallResult {
+        val client = httpClientOverride ?: defaultClient
+        return try {
+            val reqBuilder = Request.Builder()
+                .url(endpointUrl)
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .header("Content-Type", "application/json")
+            fetchOptionalIdToken()?.let { token ->
+                reqBuilder.header("Authorization", "Bearer $token")
+            }
+            client.newCall(reqBuilder.build()).execute().use { response ->
+                val body = response.body?.string()
+                if (!response.isSuccessful || body.isNullOrBlank()) {
+                    Log.w(TAG, "Tutor chat proxy HTTP ${response.code}")
+                    return ProxyCallResult(
+                        fallbackReason = AiOrchestrator.fallbackReasonForHttpStatus(response.code),
+                        httpStatus = response.code
+                    )
+                }
+                val parsed = parseStructuredTutorJson(body)
+                if (parsed != null) {
+                    ProxyCallResult(reply = parsed, httpStatus = response.code)
+                } else {
+                    ProxyCallResult(
+                        fallbackReason = AiFallbackReason.INVALID_RESPONSE,
+                        httpStatus = response.code
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            Log.w(TAG, "Tutor chat proxy unreachable")
+            ProxyCallResult(fallbackReason = AiFallbackReason.NETWORK_OR_TIMEOUT)
+        }
+    }
+
+    internal fun buildNormalizedContents(
         history: List<TutorMessage>,
         userMessage: String
     ): JSONArray {
@@ -234,7 +300,7 @@ object AiTutorGeminiService {
             .filter { it.language == language }
             .sortedByDescending { it.occurrences }
         val errorSummary = topLanguageErrors
-            .take(5)
+            .take(3)
             .joinToString("; ") { "${it.pattern} (${it.occurrences}x)" }
             .ifBlank { "None logged yet" }
 
@@ -316,20 +382,111 @@ object AiTutorGeminiService {
 
             Output strictly valid JSON matching this schema:
             {
-              "text": "Natural, in-character coaching response (2-4 concise paragraphs max, include a short follow-up practice prompt).",
+              "text": "Natural, in-character coaching response (1-2 concise paragraphs).",
               "corrections": [
                 {
                   "pattern": "Short reusable error pattern name (e.g., Article omission, Polite register, Particle wa vs ga)",
                   "learnerExample": "Short snippet from the learner's message",
                   "explanation": "Brief, kind explanation in ${profile.supportLanguage.ifBlank { "Bangla" }} + English"
                 }
+              ],
+              "blocks": [
+                {
+                  "type": "CORRECTION | EXPLANATION | EXAMPLE | PRACTICE",
+                  "title": "Short scannable title (2-5 words)",
+                  "body": "Concise, actionable content for this block."
+                }
               ]
             }
+            Include at most 4 concise typed blocks when helpful (e.g., EXPLANATION, EXAMPLE, PRACTICE, and CORRECTION when fixing a slip).
             If the message has no mistakes (e.g. a general question), return an empty "corrections" array.
         """.trimIndent()
     }
 
-    private fun parseTutorResponse(rawBody: String): TutorReply? {
+    internal fun parseStructuredTutorJson(rawJson: String): TutorReply? {
+        return runCatching {
+            val cleanJson = rawJson
+                .trim()
+                .removePrefix("```json")
+                .removePrefix("```")
+                .removeSuffix("```")
+                .trim()
+            val parsedObj = JSONObject(cleanJson)
+            val replyText = parsedObj.optString("text").trim()
+            if (replyText.isBlank()) return null
+
+            val corrections = parseCorrections(parsedObj.optJSONArray("corrections"))
+            val parsedBlocks = parseBlocks(parsedObj.optJSONArray("blocks"))
+            val finalBlocks = if (parsedBlocks.isNotEmpty()) {
+                parsedBlocks
+            } else {
+                synthesizeBlocksFromCorrections(corrections)
+            }
+            TutorReply(
+                text = replyText.take(3900),
+                corrections = corrections,
+                blocks = finalBlocks
+            )
+        }.getOrNull()
+    }
+
+    private fun parseCorrections(cArr: JSONArray?): List<TutorCorrection> {
+        if (cArr == null) return emptyList()
+        val list = mutableListOf<TutorCorrection>()
+        for (i in 0 until cArr.length()) {
+            val c = cArr.optJSONObject(i) ?: continue
+            val pattern = c.optString("pattern").trim()
+            if (pattern.isNotBlank()) {
+                list.add(
+                    TutorCorrection(
+                        pattern = pattern.take(160),
+                        learnerExample = c.optString("learnerExample").trim().take(500),
+                        explanation = c.optString("explanation").trim().take(800)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    private fun parseBlocks(bArr: JSONArray?): List<TutorResponseBlock> {
+        if (bArr == null) return emptyList()
+        val list = mutableListOf<TutorResponseBlock>()
+        for (i in 0 until bArr.length()) {
+            if (list.size >= 4) break
+            val b = bArr.optJSONObject(i) ?: continue
+            val rawType = b.optString("type").trim().uppercase()
+            val type = TutorBlockType.entries.firstOrNull { it.name == rawType } ?: continue
+            val body = b.optString("body").trim()
+            if (body.isBlank()) continue
+            val title = b.optString("title").trim().ifBlank { type.label }
+            list.add(
+                TutorResponseBlock(
+                    type = type,
+                    title = title.take(80),
+                    body = body.take(900)
+                )
+            )
+        }
+        return list
+    }
+
+    private fun synthesizeBlocksFromCorrections(corrections: List<TutorCorrection>): List<TutorResponseBlock> {
+        return corrections.take(2).map { corr ->
+            TutorResponseBlock(
+                type = TutorBlockType.CORRECTION,
+                title = corr.pattern.ifBlank { "Correction" }.take(80),
+                body = buildString {
+                    if (corr.learnerExample.isNotBlank()) {
+                        appendLine("You wrote: \"${corr.learnerExample}\"")
+                    }
+                    append(corr.explanation)
+                }.trim()
+            )
+        }
+    }
+
+    internal fun parseTutorResponse(rawBody: String): TutorReply? {
         return runCatching {
             val root = JSONObject(rawBody)
             val candidates = root.optJSONArray("candidates") ?: return null
@@ -354,29 +511,9 @@ object AiTutorGeminiService {
                 .removeSuffix("```")
                 .trim()
 
-            val parsedObj = runCatching { JSONObject(cleanJson) }.getOrNull()
-            if (parsedObj != null) {
-                val replyText = parsedObj.optString("text").trim()
-                if (replyText.isNotBlank()) {
-                    val corrections = mutableListOf<TutorCorrection>()
-                    val cArr = parsedObj.optJSONArray("corrections")
-                    if (cArr != null) {
-                        for (i in 0 until cArr.length()) {
-                            val c = cArr.optJSONObject(i) ?: continue
-                            val pattern = c.optString("pattern").trim()
-                            if (pattern.isNotBlank()) {
-                                corrections.add(
-                                    TutorCorrection(
-                                        pattern = pattern.take(160),
-                                        learnerExample = c.optString("learnerExample").trim().take(500),
-                                        explanation = c.optString("explanation").trim().take(800)
-                                    )
-                                )
-                            }
-                        }
-                    }
-                    return@runCatching TutorReply(text = replyText.take(3900), corrections = corrections)
-                }
+            val structured = parseStructuredTutorJson(cleanJson)
+            if (structured != null) {
+                return@runCatching structured
             }
 
             // Recover "text" field from truncated JSON or fall back to plain model text rather than discarding a live reply.
@@ -404,7 +541,7 @@ object AiTutorGeminiService {
         .replace("\\\"", "\"")
         .replace("\\\\", "\\")
 
-    private fun buildOfflineReply(
+    internal fun buildOfflineReply(
         userMessage: String,
         history: List<TutorMessage>,
         persona: TutorPersona,
@@ -565,7 +702,108 @@ object AiTutorGeminiService {
             else -> ""
         }
 
-        return TutorReply(text = (replyBody + paceSuffix).trim(), corrections = corrections)
+        val blocks = buildList {
+            if (corrections.isNotEmpty()) {
+                val first = corrections.first()
+                add(
+                    TutorResponseBlock(
+                        type = TutorBlockType.CORRECTION,
+                        title = first.pattern,
+                        body = buildString {
+                            if (first.learnerExample.isNotBlank()) {
+                                appendLine("You wrote: \"${first.learnerExample}\"")
+                            }
+                            append(first.explanation)
+                        }.trim()
+                    )
+                )
+            }
+            when {
+                wantsPauseOrLowPressure -> {
+                    add(
+                        TutorResponseBlock(
+                            type = TutorBlockType.EXAMPLE,
+                            title = "Low-pressure line",
+                            body = sampleLineFor(language, situation.context)
+                        )
+                    )
+                }
+                isCoffeeRoleplay -> {
+                    add(
+                        TutorResponseBlock(
+                            type = TutorBlockType.PRACTICE,
+                            title = "Your turn at the cafe",
+                            body = "Reply in ${language.label} with your drink, size, and polite phrasing."
+                        )
+                    )
+                }
+                isInterviewRoleplay -> {
+                    add(
+                        TutorResponseBlock(
+                            type = TutorBlockType.PRACTICE,
+                            title = "2-part introduction",
+                            body = "Share (1) your current role/focus and (2) one strength or goal in ${language.label}."
+                        )
+                    )
+                }
+                isTravelRoleplay -> {
+                    add(
+                        TutorResponseBlock(
+                            type = TutorBlockType.EXAMPLE,
+                            title = "Travel phrase",
+                            body = sampleLineFor(language, SessionContext.TRAVEL)
+                        )
+                    )
+                    add(
+                        TutorResponseBlock(
+                            type = TutorBlockType.PRACTICE,
+                            title = "Try adapting it",
+                            body = "Swap in your own destination or ask a short follow-up question in ${language.label}."
+                        )
+                    )
+                }
+                isQuestion -> {
+                    add(
+                        TutorResponseBlock(
+                            type = TutorBlockType.EXPLANATION,
+                            title = "${language.label} ${skill.label} tip",
+                            body = quickLanguageTip(language, skill, supportLang)
+                        )
+                    )
+                    add(
+                        TutorResponseBlock(
+                            type = TutorBlockType.PRACTICE,
+                            title = "Quick check",
+                            body = "Write 1 short sentence using this pattern so we can polish it together."
+                        )
+                    )
+                }
+                corrections.isNotEmpty() -> {
+                    add(
+                        TutorResponseBlock(
+                            type = TutorBlockType.PRACTICE,
+                            title = "Rewrite once",
+                            body = "Send your sentence again with the fix applied."
+                        )
+                    )
+                }
+                !isGreeting -> {
+                    add(
+                        TutorResponseBlock(
+                            type = TutorBlockType.PRACTICE,
+                            title = "Next step",
+                            body = "Add one detail about when/why, or try saying the same idea more politely."
+                        )
+                    )
+                }
+            }
+        }
+
+        return TutorReply(
+            text = (replyBody + paceSuffix).trim(),
+            corrections = corrections,
+            blocks = blocks
+        )
     }
 
     private fun sampleLineFor(language: CoachLanguage, context: SessionContext): String = when (language) {

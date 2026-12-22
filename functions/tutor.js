@@ -324,20 +324,24 @@ function validateAndNormalizeModelOutput(rawOutput, req) {
  * Durable per-caller daily quota via Firestore transaction (avoids process-local maps).
  * Fails open only for transient missing-config checks during local testing when db is null.
  */
-async function checkDurableQuota(db, callerId, limitPerDay = 60) {
+async function checkDurableQuota(db, callerId, limitPerDay = 60, scope = "tutor") {
   if (!db) {
     return { allowed: true };
   }
   const dayKey = new Date().toISOString().slice(0, 10);
   const safeCaller = String(callerId).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 100);
-  const docRef = db.collection("tutor_quotas").doc(`${safeCaller}_${dayKey}`);
+  const safeScope = String(scope || "tutor").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 32) || "tutor";
+  const docId = safeScope === "tutor"
+    ? `${safeCaller}_${dayKey}`
+    : `${safeScope}_${safeCaller}_${dayKey}`;
+  const docRef = db.collection("tutor_quotas").doc(docId);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(docRef);
     const current = snap.exists ? snap.data().count || 0 : 0;
     if (current >= limitPerDay) {
       return { allowed: false };
     }
-    tx.set(docRef, { count: current + 1, updatedAt: new Date() }, { merge: true });
+    tx.set(docRef, { count: current + 1, scope: safeScope, updatedAt: new Date() }, { merge: true });
     return { allowed: true };
   });
 }
@@ -384,6 +388,180 @@ async function callGeminiTutor(prompt, apiKey) {
   }
 }
 
+const VALID_BLOCK_TYPES = new Set(["CORRECTION", "EXPLANATION", "EXAMPLE", "PRACTICE"]);
+const MAX_CHAT_TURNS = 14;
+const MAX_CHAT_PART_TEXT = 4000;
+const MAX_SYSTEM_INSTRUCTION = 12000;
+
+function validateChatRequest(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: apiError(400, "INVALID_PAYLOAD", "Request body must be a JSON object.") };
+  }
+
+  const systemInstruction =
+    typeof body.systemInstruction === "string" ? body.systemInstruction.trim() : "";
+  if (systemInstruction.length > MAX_SYSTEM_INSTRUCTION) {
+    return {
+      error: apiError(400, "INVALID_SYSTEM_INSTRUCTION", "System instruction is too large."),
+    };
+  }
+
+  if (!Array.isArray(body.contents) || body.contents.length === 0) {
+    return { error: apiError(400, "EMPTY_CONTENTS", "Conversation contents are required.") };
+  }
+
+  const contents = [];
+  for (const turn of body.contents.slice(-MAX_CHAT_TURNS)) {
+    if (!turn || typeof turn !== "object") continue;
+    const role = turn.role === "model" ? "model" : "user";
+    const partsIn = Array.isArray(turn.parts) ? turn.parts : [];
+    const parts = [];
+    for (const part of partsIn) {
+      if (!part || typeof part !== "object" || typeof part.text !== "string") continue;
+      const text = part.text.trim();
+      if (!text) continue;
+      parts.push({ text: text.slice(0, MAX_CHAT_PART_TEXT) });
+    }
+    if (parts.length > 0) {
+      contents.push({ role, parts });
+    }
+  }
+
+  while (contents.length > 0 && contents[0].role !== "user") {
+    contents.shift();
+  }
+  if (contents.length === 0) {
+    return {
+      error: apiError(400, "INVALID_CONTENTS", "At least one user message is required."),
+    };
+  }
+
+  const rawTemp = typeof body.temperature === "number" ? body.temperature : 0.55;
+  const temperature = Number.isFinite(rawTemp) ? Math.min(0.95, Math.max(0.1, rawTemp)) : 0.55;
+
+  return {
+    value: {
+      systemInstruction,
+      contents,
+      temperature,
+    },
+  };
+}
+
+function normalizeChatResponse(rawOutput) {
+  if (!rawOutput || typeof rawOutput !== "object" || Array.isArray(rawOutput)) {
+    return { error: apiError(502, "INVALID_MODEL_OUTPUT", "Tutor chat returned malformed JSON.") };
+  }
+
+  const text = typeof rawOutput.text === "string" ? rawOutput.text.trim() : "";
+  if (!text) {
+    return { error: apiError(502, "INVALID_MODEL_OUTPUT", "Tutor chat response is missing text.") };
+  }
+
+  const corrections = Array.isArray(rawOutput.corrections)
+    ? rawOutput.corrections
+        .filter((c) => c && typeof c === "object" && typeof c.pattern === "string" && c.pattern.trim())
+        .slice(0, 5)
+        .map((c) => ({
+          pattern: c.pattern.trim().slice(0, 160),
+          learnerExample:
+            typeof c.learnerExample === "string" ? c.learnerExample.trim().slice(0, 500) : "",
+          explanation:
+            typeof c.explanation === "string" ? c.explanation.trim().slice(0, 800) : "",
+        }))
+    : [];
+
+  let blocks = Array.isArray(rawOutput.blocks)
+    ? rawOutput.blocks
+        .filter((b) => b && typeof b === "object")
+        .map((b) => {
+          const type = typeof b.type === "string" ? b.type.trim().toUpperCase() : "";
+          const body = typeof b.body === "string" ? b.body.trim() : "";
+          if (!VALID_BLOCK_TYPES.has(type) || !body) return null;
+          const title =
+            typeof b.title === "string" && b.title.trim() ? b.title.trim() : type;
+          return {
+            type,
+            title: title.slice(0, 80),
+            body: body.slice(0, 900),
+          };
+        })
+        .filter(Boolean)
+        .slice(0, 4)
+    : [];
+
+  if (blocks.length === 0 && corrections.length > 0) {
+    blocks = corrections.slice(0, 2).map((c) => ({
+      type: "CORRECTION",
+      title: c.pattern.slice(0, 80),
+      body: c.learnerExample
+        ? `You wrote: "${c.learnerExample}"\n${c.explanation}`.trim()
+        : c.explanation,
+    }));
+  }
+
+  return {
+    value: {
+      text: text.slice(0, 3900),
+      corrections,
+      blocks,
+    },
+  };
+}
+
+async function callGeminiChat(req, apiKey) {
+  const url = `${GEMINI_API_BASE}/${FIXED_GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const payload = {
+    contents: req.contents,
+    generationConfig: {
+      responseMimeType: "application/json",
+      temperature: req.temperature,
+      maxOutputTokens: 1600,
+      thinkingConfig: { thinkingBudget: 0 },
+    },
+  };
+  if (req.systemInstruction) {
+    payload.systemInstruction = { parts: [{ text: req.systemInstruction }] };
+  }
+
+  const upstream = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
+
+  if (upstream.status === 429) {
+    return { error: apiError(429, "UPSTREAM_QUOTA", "AI tutor is busy right now. Please try again shortly.") };
+  }
+  if (!upstream.ok) {
+    return { error: apiError(502, "UPSTREAM_ERROR", "Upstream tutor chat service failed.") };
+  }
+
+  const root = await upstream.json();
+  const parts = root?.candidates?.[0]?.content?.parts || [];
+  const rawText = parts
+    .filter((p) => p && !p.thought && typeof p.text === "string")
+    .map((p) => p.text)
+    .join("")
+    .trim();
+
+  if (!rawText) {
+    return { error: apiError(502, "EMPTY_MODEL_OUTPUT", "Tutor chat returned an empty response.") };
+  }
+
+  try {
+    const clean = rawText
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/```$/i, "")
+      .trim();
+    return { value: JSON.parse(clean) };
+  } catch {
+    return { error: apiError(502, "INVALID_MODEL_JSON", "Tutor chat returned invalid JSON.") };
+  }
+}
+
 module.exports = {
   PROMPT_VERSION,
   OBJECTIVE_CATALOG,
@@ -392,6 +570,9 @@ module.exports = {
   validateTutorRequest,
   assemblePromptLayers,
   validateAndNormalizeModelOutput,
+  validateChatRequest,
+  normalizeChatResponse,
   checkDurableQuota,
   callGeminiTutor,
+  callGeminiChat,
 };

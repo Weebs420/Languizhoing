@@ -76,6 +76,7 @@ fun VocabularyScreen(
     var reviewAllOverride by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
+        VocabularyRepository.init(context)
         FlashcardSrsRepository.init(context)
         ProductLifecycleRepository.init(context)
         ProcessingLevelRepository.init(context)
@@ -88,6 +89,7 @@ fun VocabularyScreen(
         }
     }
 
+    val savedVocabEntries by VocabularyRepository.savedEntries.collectAsState()
     val srsProgress by FlashcardSrsRepository.progressMap.collectAsState()
     val totalReviews by FlashcardSrsRepository.totalReviews.collectAsState()
     val retentionSnapshot by ProductLifecycleRepository.retentionSnapshot.collectAsState()
@@ -102,9 +104,14 @@ fun VocabularyScreen(
     }
 
     val cefrFilters = listOf(null to "All", "A1" to "A1", "A2" to "A2", "B1" to "B1", "B2" to "B2", "C1" to "C1")
-    val listFilters = listOf(null to "Both", "3000" to "Oxford 3000", "5000" to "Oxford 5000")
+    val listFilters = listOf(
+        null to "Both",
+        "saved" to if (savedVocabEntries.isNotEmpty()) "Saved (${savedVocabEntries.size})" else "Saved",
+        "3000" to "Oxford 3000",
+        "5000" to "Oxford 5000"
+    )
 
-    val filteredList = remember(selectedCefr, selectedList, searchQuery) {
+    val filteredList = remember(selectedCefr, selectedList, searchQuery, savedVocabEntries) {
         VocabularyRepository.filter(selectedCefr, selectedList, searchQuery)
     }
 

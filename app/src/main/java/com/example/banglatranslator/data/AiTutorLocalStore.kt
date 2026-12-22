@@ -23,9 +23,11 @@ import com.example.banglatranslator.model.SessionDuration
 import com.example.banglatranslator.model.SponsorActionTarget
 import com.example.banglatranslator.model.TimePressure
 import com.example.banglatranslator.model.TopicFamiliarity
+import com.example.banglatranslator.model.TutorBlockType
 import com.example.banglatranslator.model.TutorCorrection
 import com.example.banglatranslator.model.TutorMessage
 import com.example.banglatranslator.model.TutorMessageRole
+import com.example.banglatranslator.model.TutorResponseBlock
 import com.example.banglatranslator.model.TutorSponsorAd
 import com.example.banglatranslator.model.TutorPersona
 import org.json.JSONArray
@@ -39,6 +41,7 @@ object AiTutorLocalStore {
     private const val KEY_LEARNER_PROFILE = "tutor_learner_profile_json"
     private const val KEY_RECURRING_ERRORS = "tutor_recurring_errors_json"
     private const val KEY_CORRECTIONS = "tutor_corrections_json"
+    private const val KEY_BLOCKS = "tutor_blocks_json"
     private const val KEY_ACTIVE_PERSONA = "tutor_active_persona"
     private const val KEY_ACTIVE_LANGUAGE = "tutor_active_language"
     private const val KEY_ACTIVE_SKILL = "tutor_active_skill"
@@ -319,6 +322,54 @@ object AiTutorLocalStore {
             root.put(ts.toString(), arr)
         }
         prefs?.edit()?.putString(KEY_CORRECTIONS, root.toString())?.apply()
+    }
+
+    fun loadBlocksMap(): Map<Long, List<TutorResponseBlock>> {
+        val raw = prefs?.getString(KEY_BLOCKS, null) ?: return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            val result = mutableMapOf<Long, List<TutorResponseBlock>>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val ts = k.toLongOrNull() ?: continue
+                val arr = root.optJSONArray(k) ?: continue
+                val list = buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val type = enumByNameOrDefault(obj.optString("type"), TutorBlockType.EXPLANATION)
+                        val body = obj.optString("body").trim()
+                        if (body.isNotEmpty()) {
+                            add(
+                                TutorResponseBlock(
+                                    type = type,
+                                    title = obj.optString("title").trim().ifBlank { type.label },
+                                    body = body
+                                )
+                            )
+                        }
+                    }
+                }
+                if (list.isNotEmpty()) result[ts] = list
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    fun saveBlocksMap(map: Map<Long, List<TutorResponseBlock>>) {
+        val root = JSONObject()
+        map.entries.sortedByDescending { it.key }.take(MAX_STORED_MESSAGES).forEach { (ts, items) ->
+            val arr = JSONArray()
+            items.forEach { block ->
+                arr.put(JSONObject().apply {
+                    put("type", block.type.name)
+                    put("title", block.title)
+                    put("body", block.body)
+                })
+            }
+            root.put(ts.toString(), arr)
+        }
+        prefs?.edit()?.putString(KEY_BLOCKS, root.toString())?.apply()
     }
 
     fun loadCustomPersonas(): List<TutorPersona> {

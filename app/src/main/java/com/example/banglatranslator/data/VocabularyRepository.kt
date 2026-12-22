@@ -1,8 +1,23 @@
 package com.example.banglatranslator.data
 
+import android.content.Context
+import android.content.SharedPreferences
 import com.example.banglatranslator.model.VocabularyEntry
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 
 object VocabularyRepository {
+
+    private const val PREFS_NAME = "bhasha_saved_vocab_prefs"
+    private const val KEY_SAVED_WORDS = "saved_vocab_json"
+    private const val CUSTOM_ID_BASE = 900_000
+
+    private var prefs: SharedPreferences? = null
+    private val _savedEntries = MutableStateFlow<List<VocabularyEntry>>(emptyList())
+    val savedEntries: StateFlow<List<VocabularyEntry>> = _savedEntries.asStateFlow()
 
     val allEntries: List<VocabularyEntry> = listOf(
         VocabularyEntry(
@@ -407,13 +422,106 @@ object VocabularyRepository {
         )
     ) + TvSeriesVocabulary.entries
 
+    fun init(context: Context) {
+        if (prefs == null) {
+            prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            loadSavedWords()
+        }
+    }
+
+    private fun loadSavedWords() {
+        val raw = prefs?.getString(KEY_SAVED_WORDS, null) ?: return
+        val parsed = runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    add(
+                        VocabularyEntry(
+                            id = obj.getInt("id"),
+                            word = obj.optString("word"),
+                            pos = obj.optString("pos", "phrase"),
+                            cefr = obj.optString("cefr", "Saved"),
+                            inOxford3000 = false,
+                            inOxford5000 = false,
+                            banglaMeaning = obj.optString("banglaMeaning"),
+                            exampleUs = obj.optString("exampleUs").takeIf { it.isNotBlank() }
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+        _savedEntries.value = parsed
+    }
+
+    private fun persistSavedWords(entries: List<VocabularyEntry>) {
+        val arr = JSONArray()
+        entries.forEach { entry ->
+            arr.put(JSONObject().apply {
+                put("id", entry.id)
+                put("word", entry.word)
+                put("pos", entry.pos)
+                put("cefr", entry.cefr)
+                put("banglaMeaning", entry.banglaMeaning)
+                put("exampleUs", entry.exampleUs.orEmpty())
+            })
+        }
+        prefs?.edit()?.putString(KEY_SAVED_WORDS, arr.toString())?.apply()
+    }
+
+    fun isWordSaved(word: String): Boolean {
+        val normalized = word.trim().lowercase()
+        if (normalized.isEmpty()) return false
+        return _savedEntries.value.any { it.word.trim().lowercase() == normalized }
+    }
+
+    /**
+     * Saves a translated word or phrase so it immediately appears in Vocab & Flashcard SRS review.
+     * Returns true when newly added, false if already saved or blank.
+     */
+    fun saveWord(
+        word: String,
+        meaning: String,
+        example: String? = null,
+        pos: String = "phrase"
+    ): Boolean {
+        val cleanWord = word.trim().take(120)
+        val cleanMeaning = meaning.trim().take(240)
+        if (cleanWord.isEmpty() || cleanMeaning.isEmpty()) return false
+        if (isWordSaved(cleanWord)) return false
+
+        val nextId = (_savedEntries.value.maxOfOrNull { it.id } ?: CUSTOM_ID_BASE) + 1
+        val entry = VocabularyEntry(
+            id = nextId,
+            word = cleanWord,
+            pos = pos.trim().ifBlank { "phrase" },
+            cefr = "Saved",
+            inOxford3000 = false,
+            inOxford5000 = false,
+            banglaMeaning = cleanMeaning,
+            exampleUs = example?.trim()?.takeIf { it.isNotBlank() }?.take(280)
+        )
+        val updated = listOf(entry) + _savedEntries.value
+        _savedEntries.value = updated
+        persistSavedWords(updated)
+        return true
+    }
+
+    internal fun clearSavedWordsForTest() {
+        _savedEntries.value = emptyList()
+        prefs?.edit()?.remove(KEY_SAVED_WORDS)?.apply()
+    }
+
+    fun combinedEntries(): List<VocabularyEntry> = _savedEntries.value + allEntries
+
     fun filter(cefr: String?, listFilter: String?, search: String): List<VocabularyEntry> {
         val q = search.trim().lowercase()
-        return allEntries.filter { entry ->
+        return combinedEntries().filter { entry ->
             val matchCefr = cefr == null || cefr.equals("all", ignoreCase = true) || entry.cefr.equals(cefr, ignoreCase = true)
             val matchList = when (listFilter) {
                 "3000" -> entry.inOxford3000
                 "5000" -> entry.inOxford5000
+                "saved" -> entry.id >= CUSTOM_ID_BASE
                 else -> true
             }
             val matchQuery = q.isEmpty() ||

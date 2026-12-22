@@ -5,6 +5,9 @@ const {
   validateTutorRequest,
   assemblePromptLayers,
   validateAndNormalizeModelOutput,
+  validateChatRequest,
+  normalizeChatResponse,
+  checkDurableQuota,
 } = require("./tutor");
 
 test("validateTutorRequest rejects invalid objectives, tasks, and oversized messages", () => {
@@ -139,4 +142,76 @@ test("validateAndNormalizeModelOutput validates criterion IDs, 0..4 bounds, and 
   assert.equal(valid.value.promptVersion, PROMPT_VERSION);
   // Guided practice must never be recorded as INDEPENDENT mastery evidence
   assert.equal(valid.value.assessment.evidence, "HINTED");
+});
+
+test("validateChatRequest strips leading model turns and clamps temperature", () => {
+  const empty = validateChatRequest({ contents: [] });
+  assert.equal(empty.error.status, 400);
+  assert.equal(empty.error.body.error.code, "EMPTY_CONTENTS");
+
+  const valid = validateChatRequest({
+    systemInstruction: "Be concise.",
+    temperature: 2.5,
+    contents: [
+      { role: "model", parts: [{ text: "Hello first" }] },
+      { role: "user", parts: [{ text: "I am agree." }] },
+    ],
+  });
+  assert.ok(valid.value);
+  assert.equal(valid.value.contents.length, 1);
+  assert.equal(valid.value.contents[0].role, "user");
+  assert.equal(valid.value.temperature, 0.95);
+});
+
+test("normalizeChatResponse preserves valid typed blocks and synthesizes from corrections when omitted", () => {
+  const withBlocks = normalizeChatResponse({
+    text: "Great effort!",
+    corrections: [
+      { pattern: "Extra 'am'", learnerExample: "I am agree", explanation: "Say 'I agree'." },
+    ],
+    blocks: [
+      { type: "CORRECTION", title: "Extra 'am'", body: "Say 'I agree'." },
+      { type: "UNKNOWN_TYPE", title: "Ignore", body: "Should be skipped." },
+      { type: "PRACTICE", title: "Try again", body: "Write one sentence with 'agree'." },
+    ],
+  });
+  assert.ok(withBlocks.value);
+  assert.equal(withBlocks.value.blocks.length, 2);
+  assert.equal(withBlocks.value.blocks[0].type, "CORRECTION");
+  assert.equal(withBlocks.value.blocks[1].type, "PRACTICE");
+
+  const synthesized = normalizeChatResponse({
+    text: "Small tweak needed.",
+    corrections: [
+      { pattern: "Preposition with 'home'", learnerExample: "go to home", explanation: "Say 'go home'." },
+    ],
+  });
+  assert.ok(synthesized.value);
+  assert.equal(synthesized.value.blocks.length, 1);
+  assert.equal(synthesized.value.blocks[0].type, "CORRECTION");
+  assert.equal(synthesized.value.blocks[0].title, "Preposition with 'home'");
+});
+
+test("checkDurableQuota isolates translation and tutor budgets per caller", async () => {
+  const docs = new Map();
+  const db = {
+    collection: (name) => ({
+      doc: (id) => ({ path: `${name}/${id}` }),
+    }),
+    runTransaction: async (fn) =>
+      fn({
+        get: async (ref) => ({
+          exists: docs.has(ref.path),
+          data: () => docs.get(ref.path),
+        }),
+        set: (ref, data) => docs.set(ref.path, data),
+      }),
+  };
+
+  assert.equal((await checkDurableQuota(db, "uid:u1", 1, "tutor")).allowed, true);
+  assert.equal((await checkDurableQuota(db, "uid:u1", 1, "tutor")).allowed, false);
+  // Translation quota must remain completely separate from exhausted tutor quota
+  assert.equal((await checkDurableQuota(db, "uid:u1", 2, "translation")).allowed, true);
+  assert.equal((await checkDurableQuota(db, "uid:u1", 2, "translation")).allowed, true);
+  assert.equal((await checkDurableQuota(db, "uid:u1", 2, "translation")).allowed, false);
 });

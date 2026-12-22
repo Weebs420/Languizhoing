@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.banglatranslator.data.AiTutorCloudRepository
-import com.example.banglatranslator.data.AiTutorGeminiService
+import com.example.banglatranslator.data.ai.AiOrchestrator
 import com.example.banglatranslator.data.AiTutorLocalStore
 import com.example.banglatranslator.data.FlashcardSrsRepository
 import com.example.banglatranslator.data.ProcessingLevelRepository
@@ -24,11 +24,14 @@ import com.example.banglatranslator.model.LearnerUnderstanding
 import com.example.banglatranslator.model.ObservableAvoidance
 import com.example.banglatranslator.model.RecurringError
 import com.example.banglatranslator.model.ReplyFeedback
+import com.example.banglatranslator.model.TargetLanguage
+import com.example.banglatranslator.model.Tone
 import com.example.banglatranslator.model.TutorCorrection
 import com.example.banglatranslator.model.TutorMessage
 import com.example.banglatranslator.model.TutorMessageRole
 import com.example.banglatranslator.model.TutorPersona
 import com.example.banglatranslator.model.TutorProgressSnapshot
+import com.example.banglatranslator.model.TutorResponseBlock
 import com.example.banglatranslator.model.TutorSponsorAd
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -53,6 +56,7 @@ sealed interface TutorSyncStatus {
 data class AiTutorUiState(
     val messages: List<TutorMessage> = emptyList(),
     val messageCorrections: Map<Long, List<TutorCorrection>> = emptyMap(),
+    val messageBlocks: Map<Long, List<TutorResponseBlock>> = emptyMap(),
     val builtInPersonas: List<TutorPersona> = AiTutorLocalStore.builtInPersonas,
     val customPersonas: List<TutorPersona> = emptyList(),
     val activePersonaId: String = "conversation",
@@ -164,6 +168,7 @@ class AiTutorViewModel(
             it.copy(
                 messages = AiTutorLocalStore.loadMessages(),
                 messageCorrections = AiTutorLocalStore.loadCorrectionsMap(),
+                messageBlocks = AiTutorLocalStore.loadBlocksMap(),
                 customPersonas = AiTutorLocalStore.loadCustomPersonas(),
                 activePersonaId = AiTutorLocalStore.loadActivePersonaId(),
                 language = AiTutorLocalStore.loadActiveLanguage(),
@@ -326,7 +331,7 @@ class AiTutorViewModel(
         viewModelScope.launch {
             refreshProgressSnapshot()
             val outcome = try {
-                AiTutorGeminiService.generateReply(
+                AiOrchestrator.generateTutorReply(
                     userMessage = trimmed,
                     history = state.messages,
                     persona = persona,
@@ -337,7 +342,7 @@ class AiTutorViewModel(
                     progress = _uiState.value.progressSnapshot,
                     recurringErrors = state.recurringErrors,
                     teachingExperience = state.activePersonaExperience
-                )
+                ).value
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Exception) {
@@ -370,6 +375,11 @@ class AiTutorViewModel(
             } else {
                 _uiState.value.messageCorrections
             }
+            val updatedBlocksMap = if (outcome.reply.blocks.isNotEmpty()) {
+                _uiState.value.messageBlocks + (assistantTs to outcome.reply.blocks)
+            } else {
+                _uiState.value.messageBlocks
+            }
             val updatedErrors = mergeCorrections(
                 existing = _uiState.value.recurringErrors,
                 corrections = outcome.reply.corrections,
@@ -401,6 +411,7 @@ class AiTutorViewModel(
 
             AiTutorLocalStore.saveMessages(updatedMessages)
             AiTutorLocalStore.saveCorrectionsMap(updatedCorrectionsMap)
+            AiTutorLocalStore.saveBlocksMap(updatedBlocksMap)
             AiTutorLocalStore.saveRecurringErrors(updatedErrors)
             AiTutorLocalStore.saveRepliesSinceAd(nextReplyCount)
             AiTutorLocalStore.saveTeachingExperience(updatedExpMap)
@@ -409,6 +420,7 @@ class AiTutorViewModel(
                 it.copy(
                     messages = updatedMessages,
                     messageCorrections = updatedCorrectionsMap,
+                    messageBlocks = updatedBlocksMap,
                     recurringErrors = updatedErrors,
                     teachingExperience = updatedExpMap,
                     isSending = false,
@@ -474,6 +486,41 @@ class AiTutorViewModel(
         )
         val prompt = "Help me practice fixing my recurring error \"${error.pattern}\" in ${error.language.label} (${error.situation.context.label}). Example I wrote earlier: \"${error.latestExample}\"."
         _uiState.update { it.copy(composerPrefill = prompt) }
+    }
+
+    fun preparePracticeFromTranslation(
+        sourceText: String,
+        translatedText: String,
+        targetLanguage: TargetLanguage,
+        tone: Tone
+    ) {
+        val mappedLanguage = when (targetLanguage) {
+            TargetLanguage.ENGLISH_US, TargetLanguage.ENGLISH_UK -> CoachLanguage.ENGLISH
+            TargetLanguage.SPANISH -> CoachLanguage.SPANISH
+            TargetLanguage.PORTUGUESE -> CoachLanguage.PORTUGUESE
+            TargetLanguage.FRENCH -> CoachLanguage.FRENCH
+            TargetLanguage.GERMAN -> CoachLanguage.GERMAN
+            TargetLanguage.JAPANESE -> CoachLanguage.JAPANESE
+            TargetLanguage.CHINESE -> CoachLanguage.CHINESE
+            else -> CoachLanguage.ENGLISH
+        }
+        updateSessionConfig(
+            language = mappedLanguage,
+            skill = CoachSkill.SPEAKING
+        )
+        val cleanSource = sourceText.trim().take(240)
+        val cleanTranslated = translatedText.trim().take(240)
+        val prompt = if (cleanSource.isNotBlank()) {
+            "Help me practice saying \"$cleanTranslated\" (${tone.label.lowercase()} tone, from \"$cleanSource\") naturally in ${mappedLanguage.label}. Explain any key phrasing and give me a quick retry prompt."
+        } else {
+            "Help me practice saying \"$cleanTranslated\" (${tone.label.lowercase()} tone) naturally in ${mappedLanguage.label}. Explain any key phrasing and give me a quick retry prompt."
+        }
+        _uiState.update {
+            it.copy(
+                composerPrefill = prompt,
+                statusNotice = "Loaded translation into Tutor — edit or tap Send to practice."
+            )
+        }
     }
 
     fun consumeComposerPrefill() {
@@ -561,10 +608,12 @@ class AiTutorViewModel(
     fun clearChatHistory() {
         AiTutorLocalStore.saveMessages(emptyList())
         AiTutorLocalStore.saveCorrectionsMap(emptyMap())
+        AiTutorLocalStore.saveBlocksMap(emptyMap())
         _uiState.update {
             it.copy(
                 messages = emptyList(),
                 messageCorrections = emptyMap(),
+                messageBlocks = emptyMap(),
                 statusNotice = "Conversation cleared locally."
             )
         }

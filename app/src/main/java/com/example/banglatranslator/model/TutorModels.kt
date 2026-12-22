@@ -411,6 +411,19 @@ data class TutorProgressSnapshot(
     val streakDays: Int = 0
 )
 
+enum class TutorBlockType(val label: String) {
+    CORRECTION("Correction"),
+    EXPLANATION("Explanation"),
+    EXAMPLE("Example"),
+    PRACTICE("Practice")
+}
+
+data class TutorResponseBlock(
+    val type: TutorBlockType,
+    val title: String,
+    val body: String
+)
+
 data class TutorCorrection(
     val pattern: String,
     val learnerExample: String,
@@ -419,7 +432,8 @@ data class TutorCorrection(
 
 data class TutorReply(
     val text: String,
-    val corrections: List<TutorCorrection> = emptyList()
+    val corrections: List<TutorCorrection> = emptyList(),
+    val blocks: List<TutorResponseBlock> = emptyList()
 )
 
 data class RecurringError(

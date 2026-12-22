@@ -38,6 +38,7 @@ import com.example.banglatranslator.data.AiTutorLocalStore
 import com.example.banglatranslator.model.SponsorActionTarget
 import com.example.banglatranslator.model.TutorPersona
 import com.example.banglatranslator.ui.AiTutorViewModel
+import com.example.banglatranslator.ui.TutorPracticePrefill
 import com.example.banglatranslator.ui.components.LearnerProfileSyncPanel
 import com.example.banglatranslator.ui.components.OperatingStateBadgeCard
 import com.example.banglatranslator.ui.components.PersonaEditorSheet
@@ -58,7 +59,9 @@ import com.example.banglatranslator.ui.theme.TealPrimary
 fun AiTutorScreen(
     onOpenHumanCoach: (Int) -> Unit,
     onOpenGuide: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    practicePrefill: TutorPracticePrefill? = null,
+    onPracticePrefillConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val viewModel: AiTutorViewModel = viewModel(
@@ -86,6 +89,19 @@ fun AiTutorScreen(
 
     LaunchedEffect(Unit) {
         viewModel.refreshProgressSnapshot()
+    }
+
+    LaunchedEffect(practicePrefill?.id) {
+        val practice = practicePrefill ?: return@LaunchedEffect
+        viewModel.preparePracticeFromTranslation(
+            sourceText = practice.sourceText,
+            translatedText = practice.translatedText,
+            targetLanguage = practice.targetLanguage,
+            tone = practice.tone
+        )
+        selectedSubTab = 0
+        showGrammarLoop = false
+        onPracticePrefillConsumed()
     }
 
     LaunchedEffect(uiState.composerPrefill) {
@@ -407,10 +423,12 @@ fun AiTutorScreen(
                             val personaLabel = uiState.allPersonas.firstOrNull { it.id == msg.personaId }?.name
                                 ?: uiState.activePersona.name
                             val corrections = uiState.messageCorrections[msg.timestamp].orEmpty()
+                            val blocks = uiState.messageBlocks[msg.timestamp].orEmpty()
                             TutorMessageBubble(
                                 message = msg,
                                 personaLabel = personaLabel,
                                 corrections = corrections,
+                                blocks = blocks,
                                 onPracticeError = { corr ->
                                     composerText = "Give me a quick drill to fix \"${corr.pattern}\" in ${msg.language.label}."
                                 },

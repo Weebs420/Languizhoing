@@ -39,7 +39,7 @@ import com.example.banglatranslator.data.ActionCycleRepository
 import com.example.banglatranslator.data.ConsumerClassificationRepository
 import com.example.banglatranslator.data.ElevenLabsTtsService
 import com.example.banglatranslator.data.FeedbackRepository
-import com.example.banglatranslator.data.GeminiTranslationService
+import com.example.banglatranslator.data.ai.AiOrchestrator
 import com.example.banglatranslator.data.NpdPipelineRepository
 import com.example.banglatranslator.data.OfflinePackRepository
 import com.example.banglatranslator.data.ProductDecisionsRepository
@@ -104,6 +104,10 @@ import com.example.banglatranslator.ui.components.UrgentPhrasesBottomSheet
 import com.example.banglatranslator.ui.components.UserPersonasBottomSheet
 import com.example.banglatranslator.ui.components.rememberTactileFeedbackController
 import com.example.banglatranslator.ui.components.rememberVoiceDictationController
+import com.example.banglatranslator.data.VocabularyRepository
+import com.example.banglatranslator.ui.TutorPracticePrefill
+import com.example.banglatranslator.ui.theme.BhashaShapes
+import com.example.banglatranslator.ui.theme.BhashaSpacing
 import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
@@ -118,14 +122,15 @@ fun TranslatorScreen(
     prefill: TranslatorPrefill? = null,
     onPrefillConsumed: () -> Unit = {},
     onNavigateToTab: (AppTab) -> Unit = {},
-    onOpenVocabFlashcards: () -> Unit = {}
+    onOpenVocabFlashcards: () -> Unit = {},
+    onPracticeInTutor: (TutorPracticePrefill) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val coroutineScope = rememberCoroutineScope()
     val tactile = rememberTactileFeedbackController()
 
-    var text by remember { mutableStateOf("ভাই, আজকে অফিসে অনেক প্যারা গেছে। চিল করতে চাই, চলো কোথাও ঘুরে আসি।") }
+    var text by remember { mutableStateOf("") }
     var sourceLanguage by remember { mutableStateOf(TargetLanguage.BANGLA) }
     var targetLanguage by remember { mutableStateOf(TargetLanguage.ENGLISH_US) }
     var tone by remember { mutableStateOf(Tone.CASUAL) }
@@ -176,6 +181,7 @@ fun TranslatorScreen(
     var isInsightsExpanded by remember {
         mutableStateOf(uxPrefs.getBoolean("expanded_cultural_insights", false))
     }
+    var isResultDetailsExpanded by remember { mutableStateOf(false) }
     val personasList by UserPersonaRepository.personas.collectAsState()
     val offlinePacks by OfflinePackRepository.packs.collectAsState()
     val regionalOfflinePacks by OfflinePackRepository.regionalPacks.collectAsState()
@@ -371,14 +377,14 @@ fun TranslatorScreen(
             isTranslationHelpful = null
             isGoalMatchConfirmed = false
             showFeedbackRecoveryStrip = false
-            val res = GeminiTranslationService.translate(
-                banglaText = currentSourceText,
+            val res = AiOrchestrator.translate(
+                text = currentSourceText,
                 targetLanguage = currentTarget,
                 tone = tone,
                 isBanglaToTarget = currentSource == TargetLanguage.BANGLA,
                 sourceLanguage = currentSource,
                 isClassicBanglaLayout = useClassicBanglaLayout
-            )
+            ).value
             result = res
             isTranslating = false
             if (res.translation.isNotBlank()) {
@@ -421,9 +427,7 @@ fun TranslatorScreen(
         ProductLifecycleRepository.init(context)
         ProcessingLevelRepository.init(context)
         ContextualInterviewRepository.init(context)
-        if (prefill == null) {
-            performTranslation()
-        }
+        VocabularyRepository.init(context)
     }
 
     LaunchedEffect(prefill?.id) {
@@ -2552,7 +2556,7 @@ fun TranslatorScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("result_card"),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = BhashaShapes.large,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = if (isSpeaking) BorderStroke(2.dp, themeAccent) else BorderStroke(1.5.dp, themePrimary)
                         ) {
@@ -2696,97 +2700,33 @@ fun TranslatorScreen(
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                val cardReliabilityReport = remember(currentResult, offlinePacks) {
-                                    ServiceCharacteristicsRepository.evaluateTranslationReliability(currentResult)
-                                }
-                                val engineClarity = remember(cardReliabilityReport) {
-                                    MentalModelRepository.buildEngineClarity(cardReliabilityReport)
-                                }
-                                EngineTransparencyBanner(
-                                    clarity = engineClarity,
-                                    onRetryWithAi = {
-                                        tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
-                                        performTranslation()
-                                    },
-                                    onOpenOfflinePacks = {
-                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
-                                        showOfflinePacksSheet = true
+                                val savedVocabEntries by VocabularyRepository.savedEntries.collectAsState()
+                                val wordToSave = remember(currentResult) {
+                                    if (currentResult.sourceLanguage == TargetLanguage.BANGLA) {
+                                        currentResult.translation.trim()
+                                    } else {
+                                        currentResult.originalBangla.trim()
                                     }
-                                )
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                val evaluationSnapshot = remember(currentResult, isGoalMatchConfirmed) {
-                                    ActionCycleRepository.buildEvaluationSnapshot(
-                                        result = currentResult,
-                                        isGoalConfirmed = isGoalMatchConfirmed
-                                    )
                                 }
-                                GoalMatchCheckStrip(
-                                    evaluation = evaluationSnapshot,
-                                    themePrimary = themePrimary,
-                                    themeDark = themeDark,
-                                    onConfirmGoalMatch = {
-                                        val nextConfirmed = !isGoalMatchConfirmed
-                                        isGoalMatchConfirmed = nextConfirmed
-                                        if (nextConfirmed) {
-                                            tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
-                                            isTranslationHelpful = true
-                                            showFeedbackRecoveryStrip = false
-                                            ProcessingLevelRepository.recordGoalMatchConfirmation()
-                                            FeedbackRepository.submitFeedback(
-                                                com.example.banglatranslator.model.UserFeedback(
-                                                    rating = 5,
-                                                    category = com.example.banglatranslator.model.FeedbackCategory.TRANSLATION_QUALITY,
-                                                    feedbackText = "Confirmed intent & tone match",
-                                                    sourceContext = text,
-                                                    translationContext = currentResult.translation
-                                                )
-                                            )
-                                            Toast.makeText(context, "Confirmed: fits your communication intent!", Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    onCompareAlternateTone = { altTone ->
-                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
-                                        tone = altTone
-                                        isGoalMatchConfirmed = false
-                                        performTranslation()
-                                        Toast.makeText(context, "Comparing ${altTone.label} tone…", Toast.LENGTH_SHORT).show()
+                                val meaningToSave = remember(currentResult) {
+                                    if (currentResult.sourceLanguage == TargetLanguage.BANGLA) {
+                                        currentResult.originalBangla.trim()
+                                    } else {
+                                        currentResult.translation.trim()
                                     }
-                                )
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                val causalChain = remember(currentResult) {
-                                    CausalStoryRepository.buildCausalChain(currentResult)
                                 }
-                                MultiFactorCausalChainCard(
-                                    chain = causalChain,
-                                    themePrimary = themePrimary,
-                                    themeDark = themeDark,
-                                    onTryCounterfactualTone = { nextTone ->
-                                        tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
-                                        tone = nextTone
-                                        isGoalMatchConfirmed = false
-                                        performTranslation()
-                                        Toast.makeText(
-                                            context,
-                                            "Switched to ${nextTone.label} to show how phrasing shifts",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                )
+                                val isWordSaved = remember(wordToSave, savedVocabEntries) {
+                                    VocabularyRepository.isWordSaved(wordToSave)
+                                }
 
-                                Spacer(modifier = Modifier.height(14.dp))
+                                Spacer(modifier = Modifier.height(BhashaSpacing.md))
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(BhashaSpacing.sm))
 
-                                // Bottom Action Bar (generous >=48dp height & 10-12dp spacing)
+                                // Immediate learning actions: Listen, Save word, Copy (>=48dp targets)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(BhashaSpacing.sm),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     OutlinedButton(
@@ -2801,8 +2741,8 @@ fun TranslatorScreen(
                                             }
                                         },
                                         enabled = !isPreparingAudio,
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                        shape = BhashaShapes.medium,
+                                        contentPadding = PaddingValues(horizontal = BhashaSpacing.sm, vertical = 10.dp),
                                         colors = if (isSpeaking || isPreparingAudio) ButtonDefaults.outlinedButtonColors(
                                             containerColor = themePrimary.copy(alpha = 0.15f),
                                             disabledContainerColor = themePrimary.copy(alpha = 0.12f),
@@ -2827,7 +2767,7 @@ fun TranslatorScreen(
                                                 tint = themePrimary
                                             )
                                         }
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(BhashaSpacing.xs))
                                         Text(
                                             text = when {
                                                 isPreparingAudio -> "Loading…"
@@ -2836,38 +2776,53 @@ fun TranslatorScreen(
                                             },
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = themePrimary
+                                            color = themePrimary,
+                                            maxLines = 1
                                         )
                                     }
 
-                                    // 2. Share Signifier
                                     OutlinedButton(
                                         onClick = {
-                                            shareText(currentResult.translation)
-                                            ContextualInterviewRepository.recordTranslatorCopyOrShare(
-                                                isShare = true,
-                                                sourceText = text,
-                                                targetLanguageLabel = currentResult.targetLanguage.displayName
-                                            )
+                                            if (isWordSaved) {
+                                                onOpenVocabFlashcards()
+                                            } else {
+                                                val added = VocabularyRepository.saveWord(
+                                                    word = wordToSave,
+                                                    meaning = meaningToSave,
+                                                    example = currentResult.translation
+                                                )
+                                                Toast.makeText(
+                                                    context,
+                                                    if (added) "Saved to Vocab & Flashcards" else "Already saved in Vocab",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
                                         },
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                        shape = BhashaShapes.medium,
+                                        contentPadding = PaddingValues(horizontal = BhashaSpacing.sm, vertical = 10.dp),
+                                        colors = if (isWordSaved) ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer
+                                        ) else ButtonDefaults.outlinedButtonColors(),
                                         modifier = Modifier
-                                            .weight(1f)
+                                            .weight(1.1f)
                                             .heightIn(min = 48.dp)
-                                            .testTag("share_button")
+                                            .testTag("save_word_button")
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Share,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            imageVector = if (isWordSaved) Icons.Default.BookmarkAdded else Icons.Default.BookmarkAdd,
+                                            contentDescription = if (isWordSaved) "Open saved word in flashcards" else "Save word to flashcards",
+                                            modifier = Modifier.size(16.dp),
+                                            tint = if (isWordSaved) themePrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(text = "Share", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Spacer(modifier = Modifier.width(BhashaSpacing.xs))
+                                        Text(
+                                            text = if (isWordSaved) "Saved" else "Save word",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
                                     }
 
-                                    // 3. Copy Signifier
                                     val copyLabel = currentResult.targetLanguage.displayName
                                     Button(
                                         onClick = {
@@ -2878,11 +2833,11 @@ fun TranslatorScreen(
                                                 targetLanguageLabel = currentResult.targetLanguage.displayName
                                             )
                                         },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = BhashaShapes.medium,
                                         colors = ButtonDefaults.buttonColors(containerColor = themePrimary),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                        contentPadding = PaddingValues(horizontal = BhashaSpacing.sm, vertical = 10.dp),
                                         modifier = Modifier
-                                            .weight(1.1f)
+                                            .weight(1f)
                                             .heightIn(min = 48.dp)
                                             .testTag("copy_button")
                                     ) {
@@ -2891,11 +2846,190 @@ fun TranslatorScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(15.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(BhashaSpacing.xs))
                                         Text(
                                             text = if (copiedField == copyLabel) "Copied" else "Copy",
                                             fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(BhashaSpacing.sm))
+
+                                // Direct Translate -> Tutor practice handoff + compact Share action
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(BhashaSpacing.sm),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            onPracticeInTutor(
+                                                TutorPracticePrefill(
+                                                    sourceText = currentResult.originalBangla,
+                                                    translatedText = currentResult.translation,
+                                                    targetLanguage = currentResult.targetLanguage,
+                                                    tone = currentResult.tone
+                                                )
+                                            )
+                                        },
+                                        shape = BhashaShapes.medium,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("practice_in_tutor_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.SmartToy,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(BhashaSpacing.xs))
+                                        Text(
+                                            text = "Practice this in Tutor",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    OutlinedIconButton(
+                                        onClick = {
+                                            shareText(currentResult.translation)
+                                            ContextualInterviewRepository.recordTranslatorCopyOrShare(
+                                                isShare = true,
+                                                sourceText = text,
+                                                targetLanguageLabel = currentResult.targetLanguage.displayName
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("share_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Share,
+                                            contentDescription = "Share translation",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(BhashaSpacing.sm))
+
+                                // Secondary reliability, tone-match, and causal breakdown tucked behind expandable details
+                                Surface(
+                                    shape = BhashaShapes.medium,
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { isResultDetailsExpanded = !isResultDetailsExpanded }
+                                        .testTag("result_details_toggle")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .padding(horizontal = BhashaSpacing.md, vertical = BhashaSpacing.sm),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = if (isResultDetailsExpanded) "Hide translation details" else "More details (reliability, tone & why)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = if (isResultDetailsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = if (isResultDetailsExpanded) "Hide translation details" else "Show translation details",
+                                            tint = themePrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+
+                                AnimatedVisibility(visible = isResultDetailsExpanded) {
+                                    Column(
+                                        modifier = Modifier.padding(top = BhashaSpacing.sm),
+                                        verticalArrangement = Arrangement.spacedBy(BhashaSpacing.sm)
+                                    ) {
+                                        val cardReliabilityReport = remember(currentResult, offlinePacks) {
+                                            ServiceCharacteristicsRepository.evaluateTranslationReliability(currentResult)
+                                        }
+                                        val engineClarity = remember(cardReliabilityReport) {
+                                            MentalModelRepository.buildEngineClarity(cardReliabilityReport)
+                                        }
+                                        EngineTransparencyBanner(
+                                            clarity = engineClarity,
+                                            onRetryWithAi = {
+                                                tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
+                                                performTranslation()
+                                            },
+                                            onOpenOfflinePacks = {
+                                                tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                                showOfflinePacksSheet = true
+                                            }
+                                        )
+
+                                        val evaluationSnapshot = remember(currentResult, isGoalMatchConfirmed) {
+                                            ActionCycleRepository.buildEvaluationSnapshot(
+                                                result = currentResult,
+                                                isGoalConfirmed = isGoalMatchConfirmed
+                                            )
+                                        }
+                                        GoalMatchCheckStrip(
+                                            evaluation = evaluationSnapshot,
+                                            themePrimary = themePrimary,
+                                            themeDark = themeDark,
+                                            onConfirmGoalMatch = {
+                                                val nextConfirmed = !isGoalMatchConfirmed
+                                                isGoalMatchConfirmed = nextConfirmed
+                                                if (nextConfirmed) {
+                                                    tactile.trigger(TactileCueProfile.OUTCOME_SUCCESS)
+                                                    isTranslationHelpful = true
+                                                    showFeedbackRecoveryStrip = false
+                                                    ProcessingLevelRepository.recordGoalMatchConfirmation()
+                                                    FeedbackRepository.submitFeedback(
+                                                        com.example.banglatranslator.model.UserFeedback(
+                                                            rating = 5,
+                                                            category = com.example.banglatranslator.model.FeedbackCategory.TRANSLATION_QUALITY,
+                                                            feedbackText = "Confirmed intent & tone match",
+                                                            sourceContext = text,
+                                                            translationContext = currentResult.translation
+                                                        )
+                                                    )
+                                                    Toast.makeText(context, "Confirmed: fits your communication intent!", Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            onCompareAlternateTone = { altTone ->
+                                                tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                                tone = altTone
+                                                isGoalMatchConfirmed = false
+                                                performTranslation()
+                                                Toast.makeText(context, "Comparing ${altTone.label} tone…", Toast.LENGTH_SHORT).show()
+                                            }
+                                        )
+
+                                        val causalChain = remember(currentResult) {
+                                            CausalStoryRepository.buildCausalChain(currentResult)
+                                        }
+                                        MultiFactorCausalChainCard(
+                                            chain = causalChain,
+                                            themePrimary = themePrimary,
+                                            themeDark = themeDark,
+                                            onTryCounterfactualTone = { nextTone ->
+                                                tactile.trigger(TactileCueProfile.LIGHT_SELECTION)
+                                                tone = nextTone
+                                                isGoalMatchConfirmed = false
+                                                performTranslation()
+                                                Toast.makeText(
+                                                    context,
+                                                    "Switched to ${nextTone.label} to show how phrasing shifts",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
                                         )
                                     }
                                 }
