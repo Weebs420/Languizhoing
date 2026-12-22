@@ -62,7 +62,12 @@ import com.example.banglatranslator.ui.theme.TealPrimary
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun CoachingScreen(modifier: Modifier = Modifier) {
+fun CoachingScreen(
+    modifier: Modifier = Modifier,
+    initialSubTab: Int = 0,
+    onOpenAiTutor: () -> Unit = {},
+    onOpenGuide: () -> Unit = {}
+) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         PromotionalMixRepository.init(context)
@@ -71,7 +76,10 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
         CoachEarningsRepository.init(context)
     }
     val tactile = rememberTactileFeedbackController()
-    var selectedSubTab by remember { mutableStateOf(0) } // 0 = Plans & Pricing, 1 = 1:1 Mentors & Progress
+    var selectedSubTab by remember { mutableStateOf(initialSubTab) } // 0 = Plans & Pricing, 1 = 1:1 Mentors & Progress
+    LaunchedEffect(initialSubTab) {
+        selectedSubTab = initialSubTab
+    }
     var selectedRegion by remember { mutableStateOf(CurrencyRegion.BANGLADESH) }
     var selectedBillingCycle by remember { mutableStateOf(BillingCycle.MONTHLY) }
     var currentActiveTierId by remember { mutableStateOf("free") }
@@ -115,6 +123,61 @@ fun CoachingScreen(modifier: Modifier = Modifier) {
     }
 
     Column(modifier = modifier.fillMaxSize()) {
+        // Explicit separation banner: Human Tutors (Paid) vs AI Tutor (Free · Ads)
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("human_vs_ai_separation_banner")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Default.Groups,
+                    contentDescription = null,
+                    tint = TealDark,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Human Coaching & Plans",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TealDark
+                    )
+                    Text(
+                        "Live 1:1 mentors & paid tiers. AI Tutor is separate & free (ad-supported).",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(
+                    onClick = onOpenAiTutor,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("jump_to_free_ai_tutor_btn")
+                ) {
+                    Text("Free AI", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                IconButton(
+                    onClick = onOpenGuide,
+                    modifier = Modifier.testTag("coach_open_guide_btn")
+                ) {
+                    Icon(
+                        Icons.Default.School,
+                        contentDescription = "Open Grammar Guide",
+                        tint = TealDark,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
         // Top Sub-Tabs for Pricing vs Mentors & Progress
         PrimaryTabRow(
             selectedTabIndex = selectedSubTab,

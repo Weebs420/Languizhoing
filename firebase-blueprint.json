@@ -1,0 +1,141 @@
+{
+  "entities": {
+    "TutorProfileRecord": {
+      "title": "TutorProfileRecord",
+      "description": "User-scoped AI Tutor learner profile preferences synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this profile." },
+        "goal": { "type": "string", "description": "Learner goal statement (max 500 chars)." },
+        "currentLevel": { "type": "string", "description": "Self-reported proficiency level (max 120 chars)." },
+        "learningPreferences": { "type": "string", "description": "Preferred coaching style/focus (max 500 chars)." },
+        "avoid": { "type": "string", "description": "Topics or methods to avoid (max 300 chars)." },
+        "supportLanguage": { "type": "string", "description": "Explanation support language, default Bangla (max 60 chars)." },
+        "individualExperience": { "type": "string", "description": "Optional self-reported personal learning experience (max 800 chars)." },
+        "selfBelief": { "type": "string", "description": "Optional self-reported belief about language ability (max 400 chars)." },
+        "speakingBehavior": { "type": "string", "description": "Optional self-reported speaking behavior pattern (max 400 chars)." },
+        "motivation": { "type": "string", "description": "Optional self-reported motivation statement (max 400 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "goal", "currentLevel", "learningPreferences", "avoid", "supportLanguage", "createdAt", "updatedAt"]
+    },
+    "TutorPersonaRecord": {
+      "title": "TutorPersonaRecord",
+      "description": "Custom Big Five AI Tutor persona created by the signed-in learner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this custom persona." },
+        "name": { "type": "string", "description": "Display name (1-80 chars)." },
+        "roleDescription": { "type": "string", "description": "Persona role summary (1-300 chars)." },
+        "teachingStyle": { "type": "string", "description": "Instructional guidance (1-500 chars)." },
+        "behavioralSpecification": { "type": "string", "description": "Optional observable coaching behavior rules (max 800 chars)." },
+        "openness": { "type": "integer", "description": "Big Five Openness score (0-100)." },
+        "conscientiousness": { "type": "integer", "description": "Big Five Conscientiousness score (0-100)." },
+        "extraversion": { "type": "integer", "description": "Big Five Extraversion score (0-100)." },
+        "agreeableness": { "type": "integer", "description": "Big Five Agreeableness score (0-100)." },
+        "neuroticism": { "type": "integer", "description": "Big Five Neuroticism score (0-100)." },
+        "facetValues": { "type": "array", "description": "Optional flat list of up to 30 Big Five facet scores (0-100)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "roleDescription", "teachingStyle", "openness", "conscientiousness", "extraversion", "agreeableness", "neuroticism", "facetValues", "createdAt", "updatedAt"]
+    },
+    "TutorMessageRecord": {
+      "title": "TutorMessageRecord",
+      "description": "Individual AI Tutor chat turn scoped to the signed-in learner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this message." },
+        "role": { "type": "string", "enum": ["USER", "ASSISTANT"], "description": "Message author role." },
+        "text": { "type": "string", "description": "Message body (1-4000 chars)." },
+        "clientTimestamp": { "type": "integer", "description": "Client epoch millis for stable chronological sorting." },
+        "personaId": { "type": "string", "description": "Active tutor persona ID (1-128 chars)." },
+        "language": { "type": "string", "enum": ["ENGLISH", "SPANISH", "PORTUGUESE", "FRENCH", "GERMAN", "JAPANESE", "CHINESE"] },
+        "skill": { "type": "string", "enum": ["SPEAKING", "LISTENING", "READING", "WRITING", "GRAMMAR", "VOCABULARY", "PRONUNCIATION"] },
+        "context": { "type": "string", "enum": ["CASUAL", "FORMAL_ASSESSMENT", "WORKPLACE", "ACADEMIC", "TRAVEL"] },
+        "topicFamiliarity": { "type": "string", "enum": ["FAMILIAR", "UNFAMILIAR", "UNSPECIFIED"] },
+        "timePressure": { "type": "string", "enum": ["RELAXED", "LIMITED", "UNSPECIFIED"] },
+        "instructionDetail": { "type": "string", "enum": ["CONCISE", "DETAILED", "UNSPECIFIED"] },
+        "learnerChoice": { "type": "string", "enum": ["OPEN", "GUIDED", "UNSPECIFIED"] },
+        "responseFormat": { "type": "string", "enum": ["FREE", "FOCUSED", "UNSPECIFIED"] },
+        "sessionDuration": { "type": "string", "enum": ["BRIEF", "EXTENDED", "UNSPECIFIED"] },
+        "learnerMomentState": { "type": "string", "enum": ["CONFIDENT", "NERVOUS", "TIRED", "CURIOUS", "RELAXED", "UNSPECIFIED"] },
+        "stressPreference": { "type": "string", "enum": ["NORMAL", "LOWER_PRESSURE", "PAUSE_OR_CHANGE", "UNSPECIFIED"] },
+        "copingStrategy": { "type": "string", "enum": ["PROBLEM_FOCUSED", "EMOTION_FOCUSED", "AVOIDANCE", "UNSPECIFIED"] },
+        "observableAvoidance": { "type": "string", "enum": ["NONE", "OCCASIONAL", "REPEATED", "UNSPECIFIED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "role", "text", "clientTimestamp", "personaId", "language", "skill", "context", "topicFamiliarity", "timePressure", "createdAt", "updatedAt"]
+    },
+    "TutorErrorRecord": {
+      "title": "TutorErrorRecord",
+      "description": "Aggregated recurring error pattern tracked across AI Tutor sessions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this error record." },
+        "pattern": { "type": "string", "description": "Error pattern label (1-160 chars)." },
+        "occurrences": { "type": "integer", "description": "Count of times observed (1-10000)." },
+        "latestExample": { "type": "string", "description": "Latest learner example (max 500 chars)." },
+        "explanation": { "type": "string", "description": "Tutor explanation (max 800 chars)." },
+        "language": { "type": "string", "enum": ["ENGLISH", "SPANISH", "PORTUGUESE", "FRENCH", "GERMAN", "JAPANESE", "CHINESE"] },
+        "skill": { "type": "string", "enum": ["SPEAKING", "LISTENING", "READING", "WRITING", "GRAMMAR", "VOCABULARY", "PRONUNCIATION"] },
+        "context": { "type": "string", "enum": ["CASUAL", "FORMAL_ASSESSMENT", "WORKPLACE", "ACADEMIC", "TRAVEL"] },
+        "topicFamiliarity": { "type": "string", "enum": ["FAMILIAR", "UNFAMILIAR", "UNSPECIFIED"] },
+        "timePressure": { "type": "string", "enum": ["RELAXED", "LIMITED", "UNSPECIFIED"] },
+        "instructionDetail": { "type": "string", "enum": ["CONCISE", "DETAILED", "UNSPECIFIED"] },
+        "learnerChoice": { "type": "string", "enum": ["OPEN", "GUIDED", "UNSPECIFIED"] },
+        "responseFormat": { "type": "string", "enum": ["FREE", "FOCUSED", "UNSPECIFIED"] },
+        "sessionDuration": { "type": "string", "enum": ["BRIEF", "EXTENDED", "UNSPECIFIED"] },
+        "learnerMomentState": { "type": "string", "enum": ["CONFIDENT", "NERVOUS", "TIRED", "CURIOUS", "RELAXED", "UNSPECIFIED"] },
+        "stressPreference": { "type": "string", "enum": ["NORMAL", "LOWER_PRESSURE", "PAUSE_OR_CHANGE", "UNSPECIFIED"] },
+        "copingStrategy": { "type": "string", "enum": ["PROBLEM_FOCUSED", "EMOTION_FOCUSED", "AVOIDANCE", "UNSPECIFIED"] },
+        "observableAvoidance": { "type": "string", "enum": ["NONE", "OCCASIONAL", "REPEATED", "UNSPECIFIED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "pattern", "occurrences", "latestExample", "explanation", "language", "skill", "createdAt", "updatedAt"]
+    },
+    "TutorTeachingExperienceRecord": {
+      "title": "TutorTeachingExperienceRecord",
+      "description": "Aggregated feedback-driven teaching experience statistics per persona for the signed-in learner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this record." },
+        "personaId": { "type": "string", "description": "Built-in or custom persona ID (1-128 chars)." },
+        "sessions": { "type": "integer", "description": "Total completed practice sessions (0-100000)." },
+        "usefulFeedback": { "type": "integer", "description": "Thumbs-up feedback count (0-100000)." },
+        "lessUsefulFeedback": { "type": "integer", "description": "Thumbs-down feedback count (0-100000)." },
+        "recentLanguage": { "type": "string", "description": "Last practiced language label (max 60 chars)." },
+        "recentSkill": { "type": "string", "description": "Last practiced skill label (max 60 chars)." },
+        "clientLastUpdated": { "type": "integer", "description": "Client epoch millis for deterministic merge." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "personaId", "sessions", "usefulFeedback", "lessUsefulFeedback", "recentLanguage", "recentSkill", "clientLastUpdated", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/tutor_profile/{profileId}": {
+      "schema": { "$ref": "#/entities/TutorProfileRecord" },
+      "description": "Learner profile preferences for the authenticated user."
+    },
+    "/users/{userId}/tutor_personas/{personaId}": {
+      "schema": { "$ref": "#/entities/TutorPersonaRecord" },
+      "description": "Custom Big Five tutor personas for the authenticated user."
+    },
+    "/users/{userId}/tutor_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TutorMessageRecord" },
+      "description": "Synced AI Tutor conversation messages for the authenticated user."
+    },
+    "/users/{userId}/tutor_errors/{errorId}": {
+      "schema": { "$ref": "#/entities/TutorErrorRecord" },
+      "description": "Cross-session recurring error tracker items for the authenticated user."
+    },
+    "/users/{userId}/tutor_teaching_experience/{personaId}": {
+      "schema": { "$ref": "#/entities/TutorTeachingExperienceRecord" },
+      "description": "Per-persona teaching experience and feedback effectiveness statistics."
+    }
+  }
+}

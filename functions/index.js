@@ -6,7 +6,17 @@ if (!admin.apps.length) {
   admin.initializeApp();
 }
 
+const {
+  validateTutorRequest,
+  assemblePromptLayers,
+  validateAndNormalizeModelOutput,
+  checkDurableQuota,
+  callGeminiTutor,
+  apiError,
+} = require("./tutor");
+
 const ELEVENLABS_API_KEY = defineSecret("ELEVENLABS_API_KEY");
+const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 
 // Strict server-side allowlists (never trust client-supplied URLs, models, or arbitrary voice IDs)
 const ELEVENLABS_ORIGIN = "https://api.elevenlabs.io";
@@ -224,6 +234,91 @@ exports.synthesizeSpeech = onRequest(
       res.status(200).set("Content-Type", "audio/mpeg").send(audioBuffer);
     } catch {
       res.status(502).json({ error: "Speech synthesis request failed." });
+    }
+  }
+);
+
+exports.tutorTurns = onRequest(
+  {
+    region: "us-central1",
+    cors: false,
+    maxInstances: 5,
+    timeoutSeconds: 25,
+    secrets: [GEMINI_API_KEY],
+  },
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+
+    if (req.method !== "POST") {
+      const err = apiError(405, "METHOD_NOT_ALLOWED", "Only POST is supported.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const contentType = req.header("Content-Type") || "";
+    if (!contentType.toLowerCase().includes("application/json")) {
+      const err = apiError(415, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const callerId = await verifyCaller(req);
+    if (!callerId) {
+      const err = apiError(401, "UNAUTHORIZED", "Valid App Check or Firebase Auth token required.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const validated = validateTutorRequest(req.body);
+    if (validated.error) {
+      res.status(validated.error.status).json(validated.error.body);
+      return;
+    }
+
+    let quotaOk = true;
+    try {
+      const db = admin.firestore();
+      const quota = await checkDurableQuota(db, callerId);
+      quotaOk = quota.allowed;
+    } catch {
+      // Do not crash on quota backend failure; surface 503 explicitly
+      const err = apiError(503, "QUOTA_UNAVAILABLE", "Quota check is temporarily unavailable.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    if (!quotaOk) {
+      const err = apiError(429, "QUOTA_EXCEEDED", "Daily tutor turn limit reached. Try again tomorrow.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const apiKey = GEMINI_API_KEY.value();
+    if (!apiKey || apiKey.trim().length === 0) {
+      const err = apiError(503, "SERVICE_UNCONFIGURED", "Tutor service is not configured.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const prompt = assemblePromptLayers(validated.value);
+    try {
+      const modelRes = await callGeminiTutor(prompt, apiKey.trim());
+      if (modelRes.error) {
+        res.status(modelRes.error.status).json(modelRes.error.body);
+        return;
+      }
+
+      const normalized = validateAndNormalizeModelOutput(modelRes.value, validated.value);
+      if (normalized.error) {
+        res.status(normalized.error.status).json(normalized.error.body);
+        return;
+      }
+
+      // Never log raw learner text, tokens, or full AI responses
+      res.status(200).json(normalized.value);
+    } catch {
+      const err = apiError(502, "UPSTREAM_FAILURE", "Tutor request failed.");
+      res.status(err.status).json(err.body);
     }
   }
 );

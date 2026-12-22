@@ -1,0 +1,259 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTraitScore(score) {
+      return score is int && score >= 0 && score <= 100;
+    }
+
+    function isValidCoachLanguage(value) {
+      return value in ['ENGLISH', 'SPANISH', 'PORTUGUESE', 'FRENCH', 'GERMAN', 'JAPANESE', 'CHINESE'];
+    }
+
+    function isValidCoachSkill(value) {
+      return value in ['SPEAKING', 'LISTENING', 'READING', 'WRITING', 'GRAMMAR', 'VOCABULARY', 'PRONUNCIATION'];
+    }
+
+    function isValidSessionContext(value) {
+      return value in ['CASUAL', 'FORMAL_ASSESSMENT', 'WORKPLACE', 'ACADEMIC', 'TRAVEL'];
+    }
+
+    function isValidFamiliarity(value) {
+      return value in ['FAMILIAR', 'UNFAMILIAR', 'UNSPECIFIED'];
+    }
+
+    function isValidTimePressure(value) {
+      return value in ['RELAXED', 'LIMITED', 'UNSPECIFIED'];
+    }
+
+    function isValidInstructionDetail(value) {
+      return value in ['CONCISE', 'DETAILED', 'UNSPECIFIED'];
+    }
+
+    function isValidLearnerChoice(value) {
+      return value in ['OPEN', 'GUIDED', 'UNSPECIFIED'];
+    }
+
+    function isValidResponseFormat(value) {
+      return value in ['FREE', 'FOCUSED', 'UNSPECIFIED'];
+    }
+
+    function isValidSessionDuration(value) {
+      return value in ['BRIEF', 'EXTENDED', 'UNSPECIFIED'];
+    }
+
+    function isValidMomentState(value) {
+      return value in ['CONFIDENT', 'NERVOUS', 'TIRED', 'CURIOUS', 'RELAXED', 'UNSPECIFIED'];
+    }
+
+    function isValidStressPreference(value) {
+      return value in ['NORMAL', 'LOWER_PRESSURE', 'PAUSE_OR_CHANGE', 'UNSPECIFIED'];
+    }
+
+    function isValidCopingStrategy(value) {
+      return value in ['PROBLEM_FOCUSED', 'EMOTION_FOCUSED', 'AVOIDANCE', 'UNSPECIFIED'];
+    }
+
+    function isValidObservableAvoidance(value) {
+      return value in ['NONE', 'OCCASIONAL', 'REPEATED', 'UNSPECIFIED'];
+    }
+
+    function isValidOptionalSituationFields(data) {
+      return (!('context' in data) || isValidSessionContext(data.context)) &&
+             (!('topicFamiliarity' in data) || isValidFamiliarity(data.topicFamiliarity)) &&
+             (!('timePressure' in data) || isValidTimePressure(data.timePressure)) &&
+             (!('instructionDetail' in data) || isValidInstructionDetail(data.instructionDetail)) &&
+             (!('learnerChoice' in data) || isValidLearnerChoice(data.learnerChoice)) &&
+             (!('responseFormat' in data) || isValidResponseFormat(data.responseFormat)) &&
+             (!('sessionDuration' in data) || isValidSessionDuration(data.sessionDuration)) &&
+             (!('learnerMomentState' in data) || isValidMomentState(data.learnerMomentState)) &&
+             (!('stressPreference' in data) || isValidStressPreference(data.stressPreference)) &&
+             (!('copingStrategy' in data) || isValidCopingStrategy(data.copingStrategy)) &&
+             (!('observableAvoidance' in data) || isValidObservableAvoidance(data.observableAvoidance));
+    }
+
+    function isValidTutorProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.goal is string && data.goal.size() <= 500 &&
+             data.currentLevel is string && data.currentLevel.size() <= 120 &&
+             data.learningPreferences is string && data.learningPreferences.size() <= 500 &&
+             data.avoid is string && data.avoid.size() <= 300 &&
+             data.supportLanguage is string && data.supportLanguage.size() <= 60 &&
+             (!('individualExperience' in data) || (data.individualExperience is string && data.individualExperience.size() <= 800)) &&
+             (!('selfBelief' in data) || (data.selfBelief is string && data.selfBelief.size() <= 400)) &&
+             (!('speakingBehavior' in data) || (data.speakingBehavior is string && data.speakingBehavior.size() <= 400)) &&
+             (!('motivation' in data) || (data.motivation is string && data.motivation.size() <= 400)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTutorPersona(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.roleDescription is string && data.roleDescription.size() >= 1 && data.roleDescription.size() <= 300 &&
+             data.teachingStyle is string && data.teachingStyle.size() >= 1 && data.teachingStyle.size() <= 500 &&
+             (!('behavioralSpecification' in data) || (data.behavioralSpecification is string && data.behavioralSpecification.size() <= 800)) &&
+             isValidTraitScore(data.openness) &&
+             isValidTraitScore(data.conscientiousness) &&
+             isValidTraitScore(data.extraversion) &&
+             isValidTraitScore(data.agreeableness) &&
+             isValidTraitScore(data.neuroticism) &&
+             data.facetValues is list && data.facetValues.size() <= 30 &&
+             (data.facetValues.size() == 0 || isValidTraitScore(data.facetValues[0])) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTutorMessage(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.role in ['USER', 'ASSISTANT'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 4000 &&
+             data.clientTimestamp is int && data.clientTimestamp >= 0 &&
+             data.personaId is string && data.personaId.size() >= 1 && data.personaId.size() <= 128 &&
+             isValidCoachLanguage(data.language) &&
+             isValidCoachSkill(data.skill) &&
+             isValidSessionContext(data.context) &&
+             isValidFamiliarity(data.topicFamiliarity) &&
+             isValidTimePressure(data.timePressure) &&
+             (!('instructionDetail' in data) || isValidInstructionDetail(data.instructionDetail)) &&
+             (!('learnerChoice' in data) || isValidLearnerChoice(data.learnerChoice)) &&
+             (!('responseFormat' in data) || isValidResponseFormat(data.responseFormat)) &&
+             (!('sessionDuration' in data) || isValidSessionDuration(data.sessionDuration)) &&
+             (!('learnerMomentState' in data) || isValidMomentState(data.learnerMomentState)) &&
+             (!('stressPreference' in data) || isValidStressPreference(data.stressPreference)) &&
+             (!('copingStrategy' in data) || isValidCopingStrategy(data.copingStrategy)) &&
+             (!('observableAvoidance' in data) || isValidObservableAvoidance(data.observableAvoidance)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTutorError(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.pattern is string && data.pattern.size() >= 1 && data.pattern.size() <= 160 &&
+             data.occurrences is int && data.occurrences >= 1 && data.occurrences <= 10000 &&
+             data.latestExample is string && data.latestExample.size() <= 500 &&
+             data.explanation is string && data.explanation.size() <= 800 &&
+             isValidCoachLanguage(data.language) &&
+             isValidCoachSkill(data.skill) &&
+             isValidOptionalSituationFields(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTutorTeachingExperience(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.personaId is string && isValidId(data.personaId) &&
+             data.sessions is int && data.sessions >= 0 && data.sessions <= 100000 &&
+             data.usefulFeedback is int && data.usefulFeedback >= 0 && data.usefulFeedback <= 100000 &&
+             data.lessUsefulFeedback is int && data.lessUsefulFeedback >= 0 && data.lessUsefulFeedback <= 100000 &&
+             data.recentLanguage is string && data.recentLanguage.size() <= 60 &&
+             data.recentSkill is string && data.recentSkill.size() <= 60 &&
+             data.clientLastUpdated is int && data.clientLastUpdated >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      match /tutor_profile/{profileId} {
+        allow get: if isOwner(userId) && isValidId(profileId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(profileId) &&
+                         incoming().keys().hasAll(['userId', 'goal', 'currentLevel', 'learningPreferences', 'avoid', 'supportLanguage', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'goal', 'currentLevel', 'learningPreferences', 'avoid', 'supportLanguage', 'individualExperience', 'selfBelief', 'speakingBehavior', 'motivation', 'createdAt', 'updatedAt']) &&
+                         isValidTutorProfile(incoming());
+        allow update: if isOwner(userId) && isValidId(profileId) &&
+                         isValidTutorProfile(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['goal', 'currentLevel', 'learningPreferences', 'avoid', 'supportLanguage', 'individualExperience', 'selfBelief', 'speakingBehavior', 'motivation', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(profileId);
+      }
+
+      match /tutor_personas/{personaId} {
+        allow get: if isOwner(userId) && isValidId(personaId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(personaId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'roleDescription', 'teachingStyle', 'openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism', 'facetValues', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'roleDescription', 'teachingStyle', 'behavioralSpecification', 'openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism', 'facetValues', 'createdAt', 'updatedAt']) &&
+                         isValidTutorPersona(incoming());
+        allow update: if isOwner(userId) && isValidId(personaId) &&
+                         isValidTutorPersona(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'roleDescription', 'teachingStyle', 'behavioralSpecification', 'openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism', 'facetValues', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(personaId);
+      }
+
+      match /tutor_messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(messageId) &&
+                         incoming().keys().hasAll(['userId', 'role', 'text', 'clientTimestamp', 'personaId', 'language', 'skill', 'context', 'topicFamiliarity', 'timePressure', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'role', 'text', 'clientTimestamp', 'personaId', 'language', 'skill', 'context', 'topicFamiliarity', 'timePressure', 'instructionDetail', 'learnerChoice', 'responseFormat', 'sessionDuration', 'learnerMomentState', 'stressPreference', 'copingStrategy', 'observableAvoidance', 'createdAt', 'updatedAt']) &&
+                         isValidTutorMessage(incoming());
+        allow update: if isOwner(userId) && isValidId(messageId) &&
+                         isValidTutorMessage(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['text', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+
+      match /tutor_errors/{errorId} {
+        allow get: if isOwner(userId) && isValidId(errorId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(errorId) &&
+                         incoming().keys().hasAll(['userId', 'pattern', 'occurrences', 'latestExample', 'explanation', 'language', 'skill', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'pattern', 'occurrences', 'latestExample', 'explanation', 'language', 'skill', 'context', 'topicFamiliarity', 'timePressure', 'instructionDetail', 'learnerChoice', 'responseFormat', 'sessionDuration', 'learnerMomentState', 'stressPreference', 'copingStrategy', 'observableAvoidance', 'createdAt', 'updatedAt']) &&
+                         isValidTutorError(incoming());
+        allow update: if isOwner(userId) && isValidId(errorId) &&
+                         isValidTutorError(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['pattern', 'occurrences', 'latestExample', 'explanation', 'language', 'skill', 'context', 'topicFamiliarity', 'timePressure', 'instructionDetail', 'learnerChoice', 'responseFormat', 'sessionDuration', 'learnerMomentState', 'stressPreference', 'copingStrategy', 'observableAvoidance', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(errorId);
+      }
+
+      match /tutor_teaching_experience/{personaId} {
+        allow get: if isOwner(userId) && isValidId(personaId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(personaId) &&
+                         incoming().keys().hasAll(['userId', 'personaId', 'sessions', 'usefulFeedback', 'lessUsefulFeedback', 'recentLanguage', 'recentSkill', 'clientLastUpdated', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'personaId', 'sessions', 'usefulFeedback', 'lessUsefulFeedback', 'recentLanguage', 'recentSkill', 'clientLastUpdated', 'createdAt', 'updatedAt']) &&
+                         incoming().personaId == personaId &&
+                         isValidTutorTeachingExperience(incoming());
+        allow update: if isOwner(userId) && isValidId(personaId) &&
+                         isValidTutorTeachingExperience(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().personaId == existing().personaId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['sessions', 'usefulFeedback', 'lessUsefulFeedback', 'recentLanguage', 'recentSkill', 'clientLastUpdated', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(personaId);
+      }
+    }
+  }
+}

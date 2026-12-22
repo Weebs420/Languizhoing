@@ -17,3 +17,6 @@ local.properties
 # Python bytecode
 __pycache__/
 *.py[cod]
+
+# Firebase emulator debug logs
+*-debug.log
