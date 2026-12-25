@@ -170,7 +170,7 @@ fun AiTutorScreen(
                         }
                     }
                     Text(
-                        "Separate from paid Human Coaches • All 7 languages",
+                        "Separate from paid Human Coaches • 16 languages",
                         color = Color.White.copy(alpha = 0.85f),
                         fontSize = 11.sp,
                         maxLines = 1,

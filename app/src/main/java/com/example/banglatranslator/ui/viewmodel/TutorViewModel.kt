@@ -303,6 +303,21 @@ class TutorViewModel(
                     }
                 }
                 is TutorApiResult.Success -> {
+                    com.example.banglatranslator.data.ProductLifecycleRepository.recordDailyPractice()
+                    if (task == TutorTask.GUIDED_PRACTICE || task == TutorTask.INDEPENDENT_PRACTICE) {
+                        val isGuided = task != TutorTask.INDEPENDENT_PRACTICE || hintUsed
+                        com.example.banglatranslator.data.intelligence.LearnerIntelligenceEngine.recordEvent(
+                            com.example.banglatranslator.model.intelligence.LearningEvent.PracticeCompleted(
+                                activityType = "grammar_loop",
+                                scenarioCategory = "grammar",
+                                wasGuided = isGuided,
+                                turnCount = 1
+                            )
+                        )
+                        com.example.banglatranslator.data.intelligence.LearnerIntelligenceEngine.markMissionStepCompleted(
+                            "mission_grammar_review"
+                        )
+                    }
                     applySuccessResponse(
                         sentTask = task,
                         learnerMessage = message,

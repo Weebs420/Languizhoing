@@ -29,9 +29,19 @@ import com.example.banglatranslator.model.LearnerKnowledgeProfile
 import com.example.banglatranslator.model.LearnerProfile
 import com.example.banglatranslator.model.LearnerUnderstanding
 import com.example.banglatranslator.model.RecurringError
+import com.example.banglatranslator.data.FlashcardSrsRepository
+import com.example.banglatranslator.data.VocabularyRepository
+import com.example.banglatranslator.data.communication.CommunicationAcademyRepository
+import com.example.banglatranslator.data.communication.CommunicationRepository
+import com.example.banglatranslator.data.intelligence.ErrorDiagnosisCategory
+import com.example.banglatranslator.data.intelligence.ErrorPatternAnalyzer
+import com.example.banglatranslator.data.intelligence.LearnerIntelligenceEngine
 import com.example.banglatranslator.model.TutorPersona
 import com.example.banglatranslator.ui.AiTutorUiState
 import com.example.banglatranslator.ui.TutorSyncStatus
+import com.example.banglatranslator.ui.components.intelligence.ErrorDiagnosisCategoryBar
+import com.example.banglatranslator.ui.components.intelligence.PersonalLearningPlanCard
+import com.example.banglatranslator.ui.components.intelligence.UnifiedIntelligenceSummaryCard
 import com.example.banglatranslator.ui.theme.CefrA1
 import com.example.banglatranslator.ui.theme.CefrB1
 import com.example.banglatranslator.ui.theme.CefrB2
@@ -500,10 +510,14 @@ fun RecurringErrorsPanel(
     onClearAllErrors: () -> Unit
 ) {
     var filterLanguage by remember { mutableStateOf<CoachLanguage?>(null) }
+    var filterCategory by remember { mutableStateOf<ErrorDiagnosisCategory?>(null) }
     var pendingClearAll by remember { mutableStateOf(false) }
-    val filtered = remember(errors, filterLanguage) {
-        errors.filter { filterLanguage == null || it.language == filterLanguage }
-            .sortedByDescending { it.occurrences }
+    val categoryCounts = remember(errors) { ErrorPatternAnalyzer.countByCategory(errors) }
+    val filtered = remember(errors, filterLanguage, filterCategory) {
+        errors.filter { err ->
+            (filterLanguage == null || err.language == filterLanguage) &&
+                (filterCategory == null || ErrorPatternAnalyzer.classifyCategory(err) == filterCategory)
+        }.sortedByDescending { it.occurrences }
     }
 
     Column(
@@ -585,6 +599,12 @@ fun RecurringErrorsPanel(
             }
         }
 
+        ErrorDiagnosisCategoryBar(
+            counts = categoryCounts,
+            selectedCategory = filterCategory,
+            onSelectCategory = { filterCategory = it }
+        )
+
         if (filtered.isEmpty()) {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -609,6 +629,7 @@ fun RecurringErrorsPanel(
             }
         } else {
             filtered.forEach { err ->
+                val diagnosis = remember(err) { ErrorPatternAnalyzer.diagnose(err) }
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -629,19 +650,19 @@ fun RecurringErrorsPanel(
                             )
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = CefrC1.copy(alpha = 0.14f)
+                                color = if (diagnosis.isRecurring) CefrC1.copy(alpha = 0.14f) else CefrB1.copy(alpha = 0.14f)
                             ) {
                                 Text(
-                                    "${err.occurrences}x",
-                                    fontSize = 12.sp,
+                                    diagnosis.diagnosisLabel,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = CefrC1,
+                                    color = if (diagnosis.isRecurring) CefrC1 else CefrB1,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                         }
                         Text(
-                            "${err.language.label} • ${err.skill.label} • ${err.situation.context.label}",
+                            "${err.language.label} • ${diagnosis.category.label} • ${err.situation.context.label}",
                             fontSize = 11.sp,
                             color = CefrB1,
                             fontWeight = FontWeight.SemiBold
@@ -712,6 +733,46 @@ fun LearnerProfileSyncPanel(
     var speakingBehavior by remember(profile) { mutableStateOf(profile.speakingBehavior) }
     var motivation by remember(profile) { mutableStateOf(profile.motivation) }
 
+    LaunchedEffect(Unit) {
+        LearnerIntelligenceEngine.init(context)
+        CommunicationRepository.init(context)
+        CommunicationAcademyRepository.init(context)
+        VocabularyRepository.init(context)
+        FlashcardSrsRepository.init(context)
+    }
+
+    val commSummary by CommunicationRepository.summary.collectAsState()
+    val commProgress by CommunicationRepository.progressMap.collectAsState()
+    val loopSnap by CommunicationAcademyRepository.loopSnapshot.collectAsState()
+    val savedVocab by VocabularyRepository.savedEntries.collectAsState()
+    val srsMap by FlashcardSrsRepository.progressMap.collectAsState()
+    val intelEvents by LearnerIntelligenceEngine.recentEvents.collectAsState()
+
+    val dueCount = remember(savedVocab, srsMap) {
+        val nowMs = System.currentTimeMillis()
+        maxOf(
+            savedVocab.count { entry ->
+                val p = srsMap[entry.id]
+                p == null || p.nextReviewEpochMs <= nowMs
+            },
+            srsMap.values.count { it.nextReviewEpochMs <= nowMs }
+        )
+    }
+    val unifiedProfile = remember(commSummary, loopSnap, dueCount, commProgress, intelEvents) {
+        LearnerIntelligenceEngine.buildUnifiedProfile(
+            commSummary = commSummary,
+            loopSnapshot = loopSnap,
+            dueVocabCount = dueCount,
+            progressMap = commProgress
+        )
+    }
+    val toneCounts = remember(intelEvents) {
+        LearnerIntelligenceEngine.summarizeTranslationTones(intelEvents)
+    }
+    val weeklyIndEvents = remember(intelEvents) {
+        LearnerIntelligenceEngine.countRecentIndependentPracticeEvents(intelEvents)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -719,6 +780,17 @@ fun LearnerProfileSyncPanel(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        UnifiedIntelligenceSummaryCard(
+            profile = unifiedProfile,
+            toneCounts = toneCounts,
+            weeklyIndependentEvents = weeklyIndEvents
+        )
+
+        PersonalLearningPlanCard(
+            recurringErrorCount = understanding.observedRecurringErrors.count { it.occurrences >= 2 },
+            guidedTurnCount = unifiedProfile.totalGuidedTurns
+        )
+
         // Optional Google Sign-In Cloud Sync card
         Card(
             shape = RoundedCornerShape(16.dp),

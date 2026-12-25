@@ -204,6 +204,18 @@ exports.synthesizeSpeech = onRequest(
       return;
     }
 
+    try {
+      const db = admin.firestore();
+      const durableQuota = await checkDurableQuota(db, callerId, 200, "tts");
+      if (!durableQuota.allowed) {
+        res.status(429).json({ error: "Daily speech synthesis limit reached. Try again tomorrow." });
+        return;
+      }
+    } catch {
+      res.status(503).json({ error: "TTS quota check is temporarily unavailable." });
+      return;
+    }
+
     const apiKey = ELEVENLABS_API_KEY.value();
     if (!apiKey || apiKey.trim().length === 0) {
       res.status(503).json({ error: "TTS service is not configured." });

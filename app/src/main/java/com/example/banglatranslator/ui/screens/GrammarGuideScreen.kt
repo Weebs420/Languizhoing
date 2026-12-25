@@ -33,7 +33,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun GrammarGuideScreen(modifier: Modifier = Modifier) {
+fun GrammarGuideScreen(
+    modifier: Modifier = Modifier,
+    onPracticeTopic: (String) -> Unit = {}
+) {
     val allTopics = remember { GrammarRepository.allTopics }
     val clipboardManager = LocalClipboardManager.current
     val coroutineScope = rememberCoroutineScope()
@@ -501,6 +504,27 @@ fun GrammarGuideScreen(modifier: Modifier = Modifier) {
                                                 }
                                             }
                                         }
+                                    }
+
+                                    // Active bridge from passive reference to hands-on practice
+                                    OutlinedButton(
+                                        onClick = { onPracticeTopic(topic.title) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("guide_practice_topic_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.RecordVoiceOver,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "Practice this rule",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
                                 }
                             }

@@ -77,7 +77,7 @@ import com.example.banglatranslator.ui.components.CheckInsPausedStatusPill
 import com.example.banglatranslator.ui.components.CommunicationFlowTriggerChip
 import com.example.banglatranslator.ui.components.CommunicationProcessBottomSheet
 import com.example.banglatranslator.ui.components.ContextualCheckInCard
-import com.example.banglatranslator.ui.components.DailyStreakMilestoneCard
+import com.example.banglatranslator.ui.components.DashboardStreakCounterCard
 import com.example.banglatranslator.ui.components.DeferredWorkflowSummaryCard
 import com.example.banglatranslator.ui.components.DisplayDensityBottomSheet
 import com.example.banglatranslator.ui.components.DocumentStudioBottomSheet
@@ -105,7 +105,19 @@ import com.example.banglatranslator.ui.components.UserPersonasBottomSheet
 import com.example.banglatranslator.ui.components.rememberTactileFeedbackController
 import com.example.banglatranslator.ui.components.rememberVoiceDictationController
 import com.example.banglatranslator.data.VocabularyRepository
+import com.example.banglatranslator.data.communication.CommunicationRepository
+import com.example.banglatranslator.data.intelligence.LearnerIntelligenceEngine
+import com.example.banglatranslator.data.intelligence.TranslationWorkspaceEnricher
+import com.example.banglatranslator.model.intelligence.LearningEvent
+import com.example.banglatranslator.model.intelligence.RecommendedTarget
+import com.example.banglatranslator.model.tutor.LearningEvidence
+import com.example.banglatranslator.ui.PracticePrefill
 import com.example.banglatranslator.ui.TutorPracticePrefill
+import com.example.banglatranslator.ui.components.BhashaVisionArtworkBackdrop
+import com.example.banglatranslator.ui.components.BhashaVisionJourneyStrip
+import com.example.banglatranslator.ui.components.BhashaVisionPillar
+import com.example.banglatranslator.ui.components.intelligence.TranslationToPracticeCard
+import com.example.banglatranslator.ui.components.intelligence.TranslationWorkspaceCard
 import com.example.banglatranslator.ui.theme.BhashaShapes
 import com.example.banglatranslator.ui.theme.BhashaSpacing
 import com.example.banglatranslator.ui.theme.TealAccent
@@ -123,7 +135,8 @@ fun TranslatorScreen(
     onPrefillConsumed: () -> Unit = {},
     onNavigateToTab: (AppTab) -> Unit = {},
     onOpenVocabFlashcards: () -> Unit = {},
-    onPracticeInTutor: (TutorPracticePrefill) -> Unit = {}
+    onPracticeInTutor: (TutorPracticePrefill) -> Unit = {},
+    onOpenPractice: (PracticePrefill) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -390,6 +403,12 @@ fun TranslatorScreen(
             if (res.translation.isNotBlank()) {
                 lastTranslatedFingerprint = candidateFingerprint
                 ProductLifecycleRepository.recordDailyPractice()
+                LearnerIntelligenceEngine.recordEvent(
+                    LearningEvent.TranslationCompleted(
+                        languagePair = "${currentSource.code}_${currentTarget.code}",
+                        tone = tone.name.lowercase()
+                    )
+                )
                 TranslationHistoryRepository.addEntry(
                     TranslationHistoryItem(
                         sourceText = currentSourceText,
@@ -428,6 +447,8 @@ fun TranslatorScreen(
         ProcessingLevelRepository.init(context)
         ContextualInterviewRepository.init(context)
         VocabularyRepository.init(context)
+        LearnerIntelligenceEngine.init(context)
+        CommunicationRepository.init(context)
     }
 
     LaunchedEffect(prefill?.id) {
@@ -536,15 +557,18 @@ fun TranslatorScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
                 .background(
                     Brush.verticalGradient(
                         colors = themeGradient
-                    ),
-                    shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+                    )
                 )
-                .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BhashaVisionArtworkBackdrop(modifier = Modifier.matchParentSize())
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -572,10 +596,18 @@ fun TranslatorScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = ProductDecisionsRepository.brandTagline,
-                            color = Color.White.copy(alpha = 0.88f),
+                            text = ProductDecisionsRepository.brandPositioning,
+                            color = Color.White.copy(alpha = 0.96f),
                             fontSize = 12.sp,
-                            maxLines = 2,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = ProductDecisionsRepository.brandTagline,
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -1239,6 +1271,33 @@ fun TranslatorScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(displayDensity.sectionSpacingDp.dp)
         ) {
+            // 0. DAILY LEARNING STREAK TRACKER & COUNTER CARD
+            DashboardStreakCounterCard(
+                snapshot = retentionSnapshot,
+                onPracticeClick = onOpenVocabFlashcards
+            )
+
+            // 0b. 6-PILLAR COMMUNICATION VISION STRIP
+            BhashaVisionJourneyStrip(
+                onPillarClick = { pillar ->
+                    when (pillar) {
+                        BhashaVisionPillar.TRANSLATE -> {
+                            showStarterKitsSheet = false
+                            coroutineScope.launch { mainScrollState.animateScrollTo(260) }
+                        }
+                        BhashaVisionPillar.UNDERSTAND -> onNavigateToTab(AppTab.GUIDE)
+                        BhashaVisionPillar.LISTEN -> onOpenPractice(
+                            PracticePrefill(target = RecommendedTarget.LISTEN)
+                        )
+                        BhashaVisionPillar.PRACTICE -> onOpenPractice(
+                            PracticePrefill(target = RecommendedTarget.ROLEPLAY)
+                        )
+                        BhashaVisionPillar.SPEAK -> onNavigateToTab(AppTab.AI_TUTOR)
+                        BhashaVisionPillar.REMEMBER -> onOpenVocabFlashcards()
+                    }
+                }
+            )
+
             // 1. UNIVERSAL LANGUAGE STAGE (Spatial Mapping: Any Source ⇄ Any Target + Quick Target Chips)
             Card(
                 modifier = Modifier
@@ -2917,6 +2976,94 @@ fun TranslatorScreen(
 
                                 Spacer(modifier = Modifier.height(BhashaSpacing.sm))
 
+                                val workspaceInsight = remember(
+                                    currentResult.originalBangla,
+                                    currentResult.translation,
+                                    currentResult.tone
+                                ) {
+                                    TranslationWorkspaceEnricher.enrich(
+                                        sourceText = currentResult.originalBangla,
+                                        naturalTranslation = currentResult.translation,
+                                        tone = currentResult.tone
+                                    )
+                                }
+                                TranslationWorkspaceCard(
+                                    insight = workspaceInsight,
+                                    isExpressionSaved = { phrase ->
+                                        savedVocabEntries.any { it.word.equals(phrase.trim(), ignoreCase = true) }
+                                    },
+                                    onSaveExpression = { phrase, banglaMeaning, example ->
+                                        val added = VocabularyRepository.saveWord(
+                                            word = phrase,
+                                            meaning = banglaMeaning,
+                                            example = example
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            if (added) "Expression saved to Vocab" else "Already saved in Vocab",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    onSpeakLine = { line ->
+                                        if (!isPreparingAudio) {
+                                            speakText(line, currentResult.targetLanguage)
+                                        }
+                                    },
+                                    onChallengeEvaluated = { eval ->
+                                        LearnerIntelligenceEngine.recordEvent(
+                                            LearningEvent.PracticeCompleted(
+                                                activityType = "translation_challenge",
+                                                scenarioCategory = currentResult.tone.name.lowercase(),
+                                                wasGuided = eval.evidence != LearningEvidence.INDEPENDENT,
+                                                turnCount = 1
+                                            )
+                                        )
+                                    },
+                                    onOpenGuide = { onNavigateToTab(AppTab.GUIDE) }
+                                )
+
+                                Spacer(modifier = Modifier.height(BhashaSpacing.sm))
+
+                                val commProgressMap by CommunicationRepository.progressMap.collectAsState()
+                                val practiceSuggestion = remember(
+                                    currentResult.sourceLanguage,
+                                    currentResult.targetLanguage,
+                                    currentResult.tone,
+                                    currentResult.isBanglaToTarget,
+                                    commProgressMap
+                                ) {
+                                    LearnerIntelligenceEngine.suggestPracticeFromTranslation(
+                                        sourceLanguageCode = currentResult.sourceLanguage.code,
+                                        targetLanguageCode = currentResult.targetLanguage.code,
+                                        tone = currentResult.tone.name,
+                                        isBanglaToTarget = currentResult.isBanglaToTarget,
+                                        progressMap = commProgressMap
+                                    )
+                                }
+                                TranslationToPracticeCard(
+                                    suggestion = practiceSuggestion,
+                                    onOpenSuggested = { suggested ->
+                                        onOpenPractice(
+                                            PracticePrefill(
+                                                target = suggested.target,
+                                                scenarioId = suggested.scenarioId,
+                                                sourceTone = currentResult.tone
+                                            )
+                                        )
+                                    },
+                                    onQuickJump = { target ->
+                                        onOpenPractice(
+                                            PracticePrefill(
+                                                target = target,
+                                                scenarioId = if (target == practiceSuggestion.target) practiceSuggestion.scenarioId else null,
+                                                sourceTone = currentResult.tone
+                                            )
+                                        )
+                                    }
+                                )
+
+                                Spacer(modifier = Modifier.height(BhashaSpacing.sm))
+
                                 // Secondary reliability, tone-match, and causal breakdown tucked behind expandable details
                                 Surface(
                                     shape = BhashaShapes.medium,
@@ -3529,11 +3676,7 @@ fun TranslatorScreen(
                 onDismiss = { ProductLifecycleRepository.setQuickStartDismissed(true) }
             )
 
-            DailyStreakMilestoneCard(
-                snapshot = retentionSnapshot,
-                onPrimaryAction = onOpenVocabFlashcards,
-                primaryActionLabel = "Open Vocab Flashcards"
-            )
+            // Streak tracker is now surfaced at the top of the main dashboard.
 
             // ==========================================
             // HOW IT WORKS & WHAT'S POSSIBLE (BELOW TRANSLATION)

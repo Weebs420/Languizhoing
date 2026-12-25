@@ -25,3 +25,19 @@ val CefrA2 = Color(0xFF0D9488)
 val CefrB1 = Color(0xFF0284C7)
 val CefrB2 = Color(0xFF7C3AED)
 val CefrC1 = Color(0xFFDB2777)
+
+val StreakFlameActive = Color(0xFFF59E0B)
+val StreakFlameSoft = Color(0xFFFEF3C7)
+
+val StatusStrong = Color(0xFF15803D)
+val StatusStrongBg = Color(0xFFDCFCE7)
+val StatusCaution = Color(0xFFB45309)
+val StatusCautionBg = Color(0xFFFEF3C7)
+val StatusCritical = Color(0xFFB91C1C)
+val StatusCriticalBg = Color(0xFFFEE2E2)
+
+val EvidenceIndependent = Color(0xFF0F766E)
+val EvidenceIndependentBg = Color(0xFFCCFBF1)
+val EvidenceGuided = Color(0xFF4338CA)
+val EvidenceGuidedBg = Color(0xFFE0E7FF)
+

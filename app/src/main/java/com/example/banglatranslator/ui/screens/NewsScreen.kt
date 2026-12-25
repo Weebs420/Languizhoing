@@ -192,16 +192,17 @@ fun NewsScreen(modifier: Modifier = Modifier) {
                         ) {
                             Row(
                                 modifier = Modifier
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { showBanglaMap[item.id] = !showBn }
-                                    .padding(vertical = 4.dp, horizontal = 4.dp),
+                                    .padding(vertical = 4.dp, horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
                                     imageVector = if (showBn) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                     contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
+                                    modifier = Modifier.size(16.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
@@ -214,6 +215,7 @@ fun NewsScreen(modifier: Modifier = Modifier) {
 
                             Row(
                                 modifier = Modifier
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
                                         try {
@@ -223,14 +225,14 @@ fun NewsScreen(modifier: Modifier = Modifier) {
                                             Toast.makeText(context, "Opening ${item.sourceName}", Toast.LENGTH_SHORT).show()
                                         }
                                     }
-                                    .padding(vertical = 4.dp, horizontal = 6.dp),
+                                    .padding(vertical = 4.dp, horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.OpenInNew,
                                     contentDescription = "Source link",
-                                    modifier = Modifier.size(13.dp),
+                                    modifier = Modifier.size(15.dp),
                                     tint = TealPrimary
                                 )
                                 Text(

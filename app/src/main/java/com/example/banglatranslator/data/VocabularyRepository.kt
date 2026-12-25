@@ -504,6 +504,7 @@ object VocabularyRepository {
         val updated = listOf(entry) + _savedEntries.value
         _savedEntries.value = updated
         persistSavedWords(updated)
+        ProductLifecycleRepository.recordDailyPractice()
         return true
     }
 

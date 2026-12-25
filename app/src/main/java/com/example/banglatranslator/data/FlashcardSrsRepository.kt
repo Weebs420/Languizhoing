@@ -2,9 +2,11 @@ package com.example.banglatranslator.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.banglatranslator.data.intelligence.LearnerIntelligenceEngine
 import com.example.banglatranslator.model.FlashcardProgress
 import com.example.banglatranslator.model.FlashcardRating
 import com.example.banglatranslator.model.VocabularyEntry
+import com.example.banglatranslator.model.intelligence.LearningEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -121,6 +123,13 @@ object FlashcardSrsRepository {
         _totalReviews.value = _totalReviews.value + 1
         saveState()
         ProductLifecycleRepository.recordDailyPractice()
+        LearnerIntelligenceEngine.recordEvent(
+            LearningEvent.VocabularyReviewed(
+                reviewRating = rating.name.lowercase(),
+                timestampEpochMs = now
+            )
+        )
+        LearnerIntelligenceEngine.markMissionStepCompleted("mission_vocab_recall")
     }
 
     fun resetProgress() {

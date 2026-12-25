@@ -1,9 +1,16 @@
 package com.example.banglatranslator.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -13,6 +20,9 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,8 +33,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.ProductLifecycleRepository
+import com.example.banglatranslator.model.DailyStreakDayItem
 import com.example.banglatranslator.model.QuickStartStepId
 import com.example.banglatranslator.model.RetentionMilestoneSnapshot
+import com.example.banglatranslator.ui.theme.StreakFlameActive
+import com.example.banglatranslator.ui.theme.StreakFlameSoft
 import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
@@ -229,6 +242,277 @@ fun FirstRunQuickStartCard(
 }
 
 @Composable
+fun WeeklyStreakStrip(
+    weekDays: List<DailyStreakDayItem>,
+    modifier: Modifier = Modifier
+) {
+    if (weekDays.isEmpty()) return
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("weekly_streak_strip"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        weekDays.forEach { day ->
+            val circleBg = when {
+                day.completed -> TealPrimary
+                day.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+            }
+            val borderColor = when {
+                day.isToday && !day.completed -> TealPrimary
+                day.completed -> TealPrimary
+                else -> Color.Transparent
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(circleBg)
+                        .border(
+                            width = if (day.isToday) 1.5.dp else 1.dp,
+                            color = borderColor,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (day.completed) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Practiced on ${day.dayLabel}",
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    } else if (day.isToday) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(TealPrimary)
+                        )
+                    }
+                }
+                Text(
+                    text = day.dayLabel,
+                    fontSize = 10.sp,
+                    fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Medium,
+                    color = if (day.isToday) TealDark else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun DashboardStreakCounterCard(
+    snapshot: RetentionMilestoneSnapshot,
+    onPracticeClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val progress by animateFloatAsState(
+        targetValue = snapshot.progressToNextMilestone.coerceIn(0f, 1f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "dashboard_streak_progress"
+    )
+    val streakLabel = "day streak"
+    val todayLabel = if (snapshot.todayPracticeCount == 1) "1 today" else "${snapshot.todayPracticeCount} today"
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (snapshot.practicedToday) TealPrimary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("dashboard_streak_counter_card")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable { expanded = !expanded }
+                    .testTag("dashboard_streak_toggle_row")
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (snapshot.practicedToday) StreakFlameSoft
+                            else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LocalFireDepartment,
+                        contentDescription = if (snapshot.practicedToday) "Active daily streak" else "Start today's streak",
+                        tint = if (snapshot.practicedToday) StreakFlameActive else TealPrimary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "${snapshot.currentStreakDays}",
+                            fontSize = 24.sp,
+                            lineHeight = 26.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.testTag("dashboard_streak_count")
+                        )
+                        Text(
+                            text = streakLabel,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
+                    Text(
+                        text = if (snapshot.practicedToday) {
+                            "Kept alive today · Best: ${snapshot.longestStreakDays}d"
+                        } else {
+                            "Practice once today to extend your streak"
+                        },
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (snapshot.todayPracticeCount > 0) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    modifier = Modifier.testTag("dashboard_streak_today_count")
+                ) {
+                    Text(
+                        text = todayLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (snapshot.todayPracticeCount > 0) {
+                            TealDark
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse streak details" else "Expand streak details",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            if (snapshot.recentWeekDays.isNotEmpty()) {
+                WeeklyStreakStrip(
+                    weekDays = snapshot.recentWeekDays,
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Next: ${snapshot.nextMilestoneTitle}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TealDark
+                        )
+                        Text(
+                            text = snapshot.currentBadgeTitle,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = TealPrimary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                    Text(
+                        text = snapshot.milestoneSummaryHint,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = onPracticeClick,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("dashboard_streak_practice_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Style,
+                            contentDescription = null,
+                            tint = TealDark,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Practice Flashcards",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TealDark
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun DailyStreakMilestoneCard(
     snapshot: RetentionMilestoneSnapshot,
     onPrimaryAction: (() -> Unit)? = null,
@@ -277,7 +561,7 @@ fun DailyStreakMilestoneCard(
                             Icon(
                                 imageVector = Icons.Default.LocalFireDepartment,
                                 contentDescription = "Daily study streak",
-                                tint = if (snapshot.practicedToday) Color(0xFFFCD34D) else Color.White,
+                                tint = if (snapshot.practicedToday) StreakFlameActive else Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -290,7 +574,7 @@ fun DailyStreakMilestoneCard(
                                 modifier = Modifier.testTag("streak_days_text")
                             )
                             Text(
-                                text = "${snapshot.totalActiveDays} active days · ${snapshot.totalPracticeActions} practice actions",
+                                text = "${snapshot.todayPracticeCount} today · ${snapshot.totalActiveDays} active days",
                                 fontSize = 11.sp,
                                 color = Color.White.copy(alpha = 0.9f)
                             )
@@ -314,8 +598,12 @@ fun DailyStreakMilestoneCard(
 
             Column(
                 modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (snapshot.recentWeekDays.isNotEmpty()) {
+                    WeeklyStreakStrip(weekDays = snapshot.recentWeekDays)
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

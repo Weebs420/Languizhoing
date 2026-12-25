@@ -439,3 +439,93 @@ test("Owner can CRUD tutor_teaching_experience with strict bounds; cross-user ac
 
   await assertSucceeds(ref.delete());
 });
+
+test("Trait-free tutor_personas are allowed while legacy trait bounds stay enforced", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const created = pastDate(6000);
+  const ref = aliceDb.collection("users").doc(ALICE_UID).collection("tutor_personas").doc("style_only_1");
+
+  await assertSucceeds(
+    ref.set({
+      userId: ALICE_UID,
+      name: "Clear Interview Guide",
+      roleDescription: "Structured interview communication partner",
+      teachingStyle: "Ask one follow-up question after each answer",
+      behavioralSpecification: "Keep feedback concise and actionable.",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(ref.delete());
+});
+
+test("entitlements collection is owner-get-only and denies list and client writes", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("entitlements").doc(ALICE_UID).set({
+      tier: "FREE",
+      coachCredits: 0,
+    });
+  });
+
+  await assertSucceeds(aliceDb.collection("entitlements").doc(ALICE_UID).get());
+  await assertFails(aliceDb.collection("entitlements").get());
+  await assertFails(bobDb.collection("entitlements").doc(ALICE_UID).get());
+  await assertFails(unauthDb.collection("entitlements").doc(ALICE_UID).get());
+  await assertFails(
+    aliceDb.collection("entitlements").doc(ALICE_UID).set({ tier: "PRO" })
+  );
+});
+
+test("communication_summary stores only owner metadata counts and rejects raw transcript fields", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = pastDate(8000);
+  const ref = aliceDb.collection("users").doc(ALICE_UID).collection("communication_summary").doc("work_manager_delay");
+
+  await assertSucceeds(
+    ref.set({
+      userId: ALICE_UID,
+      scenarioId: "work_manager_delay",
+      state: "PRACTISING",
+      completedSessions: 1,
+      independentTurns: 1,
+      guidedTurns: 1,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    ref.update({
+      state: "PROVISIONALLY_DEMONSTRATED",
+      completedSessions: 2,
+      independentTurns: 3,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Reject raw learner transcript or extra field
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("communication_summary").doc("bad_raw").set({
+      userId: ALICE_UID,
+      scenarioId: "bad_raw",
+      state: "PRACTISING",
+      completedSessions: 1,
+      independentTurns: 0,
+      guidedTurns: 1,
+      transcript: "I will finish by Friday",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Reject invalid state enum and cross-user read
+  await assertFails(ref.update({ state: "FLUENT", updatedAt: pastDate(500) }));
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("communication_summary").doc("work_manager_delay").get());
+  await assertSucceeds(ref.delete());
+});
+

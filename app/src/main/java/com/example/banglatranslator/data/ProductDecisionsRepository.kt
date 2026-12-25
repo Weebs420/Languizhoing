@@ -29,8 +29,9 @@ object ProductDecisionsRepository {
     val displayDensity: StateFlow<DisplayDensityMode> = _displayDensity.asStateFlow()
 
     val brandName: String = "Bhasha AI"
-    val brandTagline: String = "Bangla & Global AI Translator · Any⇄Any"
-    val brandPromise: String = "Natural Bangla idioms, slang & global translation — core tools always free."
+    val brandPositioning: String = "Your Personal AI Communication Coach"
+    val brandTagline: String = "Understand More. Speak Naturally. Communicate Better."
+    val brandPromise: String = "Understand language. Develop skills. Communicate independently."
 
     val productDecisionSpecs: List<ProductDecisionSpec> = listOf(
         ProductDecisionSpec(
@@ -51,7 +52,7 @@ object ProductDecisionsRepository {
             implementationTouchpoints = listOf(
                 "Launcher label, AI Studio metadata name, and Gradle project name synced to 'Bhasha AI'",
                 "Custom generated adaptive launcher icon (#0E716C solid teal + white/gold translation motif)",
-                "Hero header brand mark paired with clear 'Bangla & Global AI Translator' capability subtitle"
+                "Hero header brand mark paired with 'Your Personal AI Communication Coach' positioning and artwork"
             ),
             qualityStandard = "100% platform sync compliance, <= 30 char title, zero buzzwords or namespace breakage."
         ),
@@ -127,7 +128,7 @@ object ProductDecisionsRepository {
         LabelingAuditRule(
             surfaceArea = "App Identity & Header",
             previousPattern = "Generic 'Bangla Translator' utility title",
-            standardizedLabel = "Bhasha AI · Bangla & Global AI Translator",
+            standardizedLabel = "Bhasha AI · Your Personal AI Communication Coach",
             rationale = "Establishes distinctive brand recall while immediately clarifying scope."
         ),
         LabelingAuditRule(

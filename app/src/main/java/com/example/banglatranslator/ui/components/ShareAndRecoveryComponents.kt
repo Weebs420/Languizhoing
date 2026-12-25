@@ -95,7 +95,7 @@ fun ShareInvitePreviewSheet(
             activeCampaign.shareCaption
         } else {
             buildString {
-                appendLine("Try Bhasha AI — Bangla & Global AI Translator:")
+                appendLine("Try Bhasha AI — Your Personal AI Communication Coach:")
                 appendLine()
                 appendLine("\"$previewSource\"")
                 appendLine("-> \"$previewTarget\"")

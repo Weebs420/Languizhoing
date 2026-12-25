@@ -38,6 +38,12 @@ import com.example.banglatranslator.data.NoiseFixAction
 import com.example.banglatranslator.data.NoiseSeverity
 import com.example.banglatranslator.model.TactileCueProfile
 import com.example.banglatranslator.model.Tone
+import com.example.banglatranslator.ui.theme.StatusCaution
+import com.example.banglatranslator.ui.theme.StatusCautionBg
+import com.example.banglatranslator.ui.theme.StatusCritical
+import com.example.banglatranslator.ui.theme.StatusCriticalBg
+import com.example.banglatranslator.ui.theme.StatusStrong
+import com.example.banglatranslator.ui.theme.StatusStrongBg
 import com.example.banglatranslator.ui.theme.TealAccent
 import com.example.banglatranslator.ui.theme.TealDark
 import com.example.banglatranslator.ui.theme.TealPrimary
@@ -62,14 +68,14 @@ fun CommunicationFlowTriggerChip(
     val tactile = rememberTactileFeedbackController()
     val hasHighOrCaution = snapshot.noiseAlerts.any { it.severity != NoiseSeverity.INFO }
     val statusColor = when {
-        snapshot.noiseAlerts.any { it.severity == NoiseSeverity.HIGH } -> Color(0xFFC62828)
-        hasHighOrCaution -> Color(0xFFB45309)
-        else -> Color(0xFF2E7D32)
+        snapshot.noiseAlerts.any { it.severity == NoiseSeverity.HIGH } -> StatusCritical
+        hasHighOrCaution -> StatusCaution
+        else -> StatusStrong
     }
     val statusBg = when {
-        snapshot.noiseAlerts.any { it.severity == NoiseSeverity.HIGH } -> Color(0xFFFFEBEE)
-        hasHighOrCaution -> Color(0xFFFFF8E1)
-        else -> Color(0xFFE8F5E9)
+        snapshot.noiseAlerts.any { it.severity == NoiseSeverity.HIGH } -> StatusCriticalBg
+        hasHighOrCaution -> StatusCautionBg
+        else -> StatusStrongBg
     }
 
     Surface(

@@ -65,14 +65,23 @@ data class QuickStartStepItem(
 )
 
 @Immutable
+data class DailyStreakDayItem(
+    val dayLabel: String,
+    val isToday: Boolean,
+    val completed: Boolean
+)
+
+@Immutable
 data class RetentionMilestoneSnapshot(
     val currentStreakDays: Int = 0,
     val longestStreakDays: Int = 0,
     val totalActiveDays: Int = 0,
     val totalPracticeActions: Int = 0,
+    val todayPracticeCount: Int = 0,
     val practicedToday: Boolean = false,
     val currentBadgeTitle: String = "Fresh Starter",
     val nextMilestoneTitle: String = "3-Day Habit Spark",
     val progressToNextMilestone: Float = 0f,
-    val milestoneSummaryHint: String = "Complete a translation or word review to start your daily streak."
+    val milestoneSummaryHint: String = "Complete a translation or word review to start your daily streak.",
+    val recentWeekDays: List<DailyStreakDayItem> = emptyList()
 )

@@ -2,6 +2,7 @@ package com.example.banglatranslator.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.banglatranslator.model.DailyStreakDayItem
 import com.example.banglatranslator.model.PlcDeclineAction
 import com.example.banglatranslator.model.PlcFeatureMapping
 import com.example.banglatranslator.model.PlcStage
@@ -29,6 +30,10 @@ object ProductLifecycleRepository {
     private const val KEY_TOTAL_ACTIVE_DAYS = "retention_total_active_days"
     private const val KEY_LAST_ACTIVE_DAY = "retention_last_active_local_day"
     private const val KEY_TOTAL_PRACTICE_ACTIONS = "retention_total_practice_actions"
+    private const val KEY_TODAY_ACTION_COUNT = "retention_today_action_count"
+    private const val KEY_TODAY_ACTION_DAY = "retention_today_action_day"
+    private const val KEY_RECENT_ACTIVE_DAYS = "retention_recent_active_days"
+    private const val MAX_STORED_RECENT_DAYS = 14L
 
     private var prefs: SharedPreferences? = null
 
@@ -67,36 +72,51 @@ object ProductLifecycleRepository {
     }
 
     fun recordDailyPractice() {
+        recordPracticeOnDay(currentLocalDayIndex())
+    }
+
+    internal fun recordPracticeOnDay(today: Long) {
         val sp = prefs ?: return
-        val today = currentLocalDayIndex()
         val lastDay = sp.getLong(KEY_LAST_ACTIVE_DAY, -1L)
         var currentStreak = sp.getInt(KEY_CURRENT_STREAK, 0)
         var longestStreak = sp.getInt(KEY_LONGEST_STREAK, 0)
         var totalDays = sp.getInt(KEY_TOTAL_ACTIVE_DAYS, 0)
         val totalActions = sp.getInt(KEY_TOTAL_PRACTICE_ACTIONS, 0) + 1
+        val storedTodayDay = sp.getLong(KEY_TODAY_ACTION_DAY, -1L)
+        val todayCount = if (storedTodayDay == today) {
+            sp.getInt(KEY_TODAY_ACTION_COUNT, 0) + 1
+        } else {
+            1
+        }
+        val recentDays = readRecentActiveDays(sp, lastDay, today)
+        recentDays.add(today)
+        val prunedRecentDays = recentDays
+            .filter { it >= today - MAX_STORED_RECENT_DAYS && it <= today }
+            .map { it.toString() }
+            .toSet()
+
+        val editor = sp.edit()
+            .putInt(KEY_TOTAL_PRACTICE_ACTIONS, totalActions)
+            .putLong(KEY_TODAY_ACTION_DAY, today)
+            .putInt(KEY_TODAY_ACTION_COUNT, todayCount)
+            .putStringSet(KEY_RECENT_ACTIVE_DAYS, prunedRecentDays)
 
         if (lastDay != today) {
             currentStreak = if (lastDay == today - 1L) currentStreak + 1 else 1
             totalDays += 1
             if (currentStreak > longestStreak) longestStreak = currentStreak
-            sp.edit()
+            editor
                 .putInt(KEY_CURRENT_STREAK, currentStreak)
                 .putInt(KEY_LONGEST_STREAK, longestStreak)
                 .putInt(KEY_TOTAL_ACTIVE_DAYS, totalDays)
                 .putLong(KEY_LAST_ACTIVE_DAY, today)
-                .putInt(KEY_TOTAL_PRACTICE_ACTIONS, totalActions)
-                .apply()
-        } else {
-            sp.edit()
-                .putInt(KEY_TOTAL_PRACTICE_ACTIONS, totalActions)
-                .apply()
         }
-        refreshRetentionSnapshot()
+        editor.apply()
+        refreshRetentionSnapshot(today)
     }
 
-    private fun refreshRetentionSnapshot() {
+    internal fun refreshRetentionSnapshot(today: Long = currentLocalDayIndex()) {
         val sp = prefs ?: return
-        val today = currentLocalDayIndex()
         val lastDay = sp.getLong(KEY_LAST_ACTIVE_DAY, -1L)
         val storedStreak = sp.getInt(KEY_CURRENT_STREAK, 0)
         val effectiveStreak = when {
@@ -107,6 +127,22 @@ object ProductLifecycleRepository {
         val totalDays = sp.getInt(KEY_TOTAL_ACTIVE_DAYS, 0)
         val totalActions = sp.getInt(KEY_TOTAL_PRACTICE_ACTIONS, 0)
         val practicedToday = lastDay == today
+        val todayCount = if (sp.getLong(KEY_TODAY_ACTION_DAY, -1L) == today) {
+            sp.getInt(KEY_TODAY_ACTION_COUNT, 0)
+        } else if (practicedToday) {
+            1
+        } else {
+            0
+        }
+        val recentDays = readRecentActiveDays(sp, lastDay, today)
+        val weekDays = (6 downTo 0).map { daysAgo ->
+            val dayIdx = today - daysAgo
+            DailyStreakDayItem(
+                dayLabel = shortDayLabelForLocalDay(dayIdx),
+                isToday = daysAgo == 0,
+                completed = recentDays.contains(dayIdx)
+            )
+        }
 
         val (badge, nextTitle, targetDays) = when {
             effectiveStreak >= 30 -> Triple("Monthly Polyglot", "60-Day Fluency Legend", 60)
@@ -130,12 +166,56 @@ object ProductLifecycleRepository {
             longestStreakDays = longest,
             totalActiveDays = totalDays,
             totalPracticeActions = totalActions,
+            todayPracticeCount = todayCount,
             practicedToday = practicedToday,
             currentBadgeTitle = badge,
             nextMilestoneTitle = nextTitle,
             progressToNextMilestone = progress,
-            milestoneSummaryHint = hint
+            milestoneSummaryHint = hint,
+            recentWeekDays = weekDays
         )
+    }
+
+    internal fun resetRetentionForTest() {
+        prefs?.edit()
+            ?.remove(KEY_CURRENT_STREAK)
+            ?.remove(KEY_LONGEST_STREAK)
+            ?.remove(KEY_TOTAL_ACTIVE_DAYS)
+            ?.remove(KEY_LAST_ACTIVE_DAY)
+            ?.remove(KEY_TOTAL_PRACTICE_ACTIONS)
+            ?.remove(KEY_TODAY_ACTION_COUNT)
+            ?.remove(KEY_TODAY_ACTION_DAY)
+            ?.remove(KEY_RECENT_ACTIVE_DAYS)
+            ?.apply()
+        refreshRetentionSnapshot()
+    }
+
+    private fun readRecentActiveDays(sp: SharedPreferences, lastDay: Long, today: Long): MutableSet<Long> {
+        val result = sp.getStringSet(KEY_RECENT_ACTIVE_DAYS, emptySet())
+            .orEmpty()
+            .mapNotNull { it.toLongOrNull() }
+            .toMutableSet()
+        // Backfill legacy single-day history on upgrade
+        if (lastDay >= today - 6L && lastDay <= today) {
+            result.add(lastDay)
+        }
+        return result
+    }
+
+    private fun shortDayLabelForLocalDay(localDayIndex: Long): String {
+        val cal = Calendar.getInstance()
+        val approxUtcMs = localDayIndex * 86_400_000L
+        val offsetMs = cal.timeZone.getOffset(approxUtcMs).toLong()
+        cal.timeInMillis = approxUtcMs - offsetMs
+        return when (cal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.MONDAY -> "M"
+            Calendar.TUESDAY -> "T"
+            Calendar.WEDNESDAY -> "W"
+            Calendar.THURSDAY -> "T"
+            Calendar.FRIDAY -> "F"
+            Calendar.SATURDAY -> "S"
+            else -> "S"
+        }
     }
 
     private fun currentLocalDayIndex(): Long {

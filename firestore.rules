@@ -117,13 +117,28 @@ service cloud.firestore {
              data.roleDescription is string && data.roleDescription.size() >= 1 && data.roleDescription.size() <= 300 &&
              data.teachingStyle is string && data.teachingStyle.size() >= 1 && data.teachingStyle.size() <= 500 &&
              (!('behavioralSpecification' in data) || (data.behavioralSpecification is string && data.behavioralSpecification.size() <= 800)) &&
-             isValidTraitScore(data.openness) &&
-             isValidTraitScore(data.conscientiousness) &&
-             isValidTraitScore(data.extraversion) &&
-             isValidTraitScore(data.agreeableness) &&
-             isValidTraitScore(data.neuroticism) &&
-             data.facetValues is list && data.facetValues.size() <= 30 &&
-             (data.facetValues.size() == 0 || isValidTraitScore(data.facetValues[0])) &&
+             (!('openness' in data) || isValidTraitScore(data.openness)) &&
+             (!('conscientiousness' in data) || isValidTraitScore(data.conscientiousness)) &&
+             (!('extraversion' in data) || isValidTraitScore(data.extraversion)) &&
+             (!('agreeableness' in data) || isValidTraitScore(data.agreeableness)) &&
+             (!('neuroticism' in data) || isValidTraitScore(data.neuroticism)) &&
+             (!('facetValues' in data) || (data.facetValues is list && data.facetValues.size() <= 30 &&
+               (data.facetValues.size() == 0 || isValidTraitScore(data.facetValues[0])))) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidObjectiveProgressState(value) {
+      return value in ['NOT_ASSESSED', 'PRACTISING', 'REVIEW_DUE', 'PROVISIONALLY_DEMONSTRATED'];
+    }
+
+    function isValidCommunicationSummary(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.scenarioId is string && isValidId(data.scenarioId) &&
+             isValidObjectiveProgressState(data.state) &&
+             data.completedSessions is int && data.completedSessions >= 0 && data.completedSessions <= 100000 &&
+             data.independentTurns is int && data.independentTurns >= 0 && data.independentTurns <= 1000000 &&
+             data.guidedTurns is int && data.guidedTurns >= 0 && data.guidedTurns <= 1000000 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -197,7 +212,7 @@ service cloud.firestore {
         allow get: if isOwner(userId) && isValidId(personaId);
         allow list: if isOwner(userId);
         allow create: if isOwner(userId) && isValidId(personaId) &&
-                         incoming().keys().hasAll(['userId', 'name', 'roleDescription', 'teachingStyle', 'openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism', 'facetValues', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasAll(['userId', 'name', 'roleDescription', 'teachingStyle', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'name', 'roleDescription', 'teachingStyle', 'behavioralSpecification', 'openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism', 'facetValues', 'createdAt', 'updatedAt']) &&
                          isValidTutorPersona(incoming());
         allow update: if isOwner(userId) && isValidId(personaId) &&
@@ -254,6 +269,28 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['sessions', 'usefulFeedback', 'lessUsefulFeedback', 'recentLanguage', 'recentSkill', 'clientLastUpdated', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(personaId);
       }
+      match /communication_summary/{scenarioId} {
+        allow get: if isOwner(userId) && isValidId(scenarioId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(scenarioId) &&
+                         incoming().keys().hasAll(['userId', 'scenarioId', 'state', 'completedSessions', 'independentTurns', 'guidedTurns', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'scenarioId', 'state', 'completedSessions', 'independentTurns', 'guidedTurns', 'createdAt', 'updatedAt']) &&
+                         incoming().scenarioId == scenarioId &&
+                         isValidCommunicationSummary(incoming());
+        allow update: if isOwner(userId) && isValidId(scenarioId) &&
+                         isValidCommunicationSummary(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().scenarioId == existing().scenarioId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['state', 'completedSessions', 'independentTurns', 'guidedTurns', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(scenarioId);
+      }
+    }
+
+    // Read-only owner entitlements; mutations happen exclusively server-side via Admin SDK.
+    match /entitlements/{userId} {
+      allow get: if isOwner(userId);
+      allow list, write: if false;
     }
   }
 }

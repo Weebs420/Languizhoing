@@ -210,8 +210,10 @@ test("checkDurableQuota isolates translation and tutor budgets per caller", asyn
 
   assert.equal((await checkDurableQuota(db, "uid:u1", 1, "tutor")).allowed, true);
   assert.equal((await checkDurableQuota(db, "uid:u1", 1, "tutor")).allowed, false);
-  // Translation quota must remain completely separate from exhausted tutor quota
+  // Translation and TTS quotas must remain completely separate from exhausted tutor quota
   assert.equal((await checkDurableQuota(db, "uid:u1", 2, "translation")).allowed, true);
   assert.equal((await checkDurableQuota(db, "uid:u1", 2, "translation")).allowed, true);
   assert.equal((await checkDurableQuota(db, "uid:u1", 2, "translation")).allowed, false);
+  assert.equal((await checkDurableQuota(db, "uid:u1", 1, "tts")).allowed, true);
+  assert.equal((await checkDurableQuota(db, "uid:u1", 1, "tts")).allowed, false);
 });
