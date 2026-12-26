@@ -14,6 +14,56 @@ import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
 import com.example.banglatranslator.model.TargetLanguage
 
+enum class TranscriptConfidenceLevel {
+    HIGH,
+    MEDIUM,
+    LOW,
+    UNKNOWN
+}
+
+data class TranscriptConfidenceAssessment(
+    val level: TranscriptConfidenceLevel,
+    val rawScore: Float?,
+    val message: String,
+    val shouldWarnLearner: Boolean
+)
+
+/**
+ * Separates speech-recognition transcript reliability from language quality.
+ * Low recognizer confidence warns the learner to verify the recognized text
+ * instead of treating a transcription mistake as a grammar or speaking error.
+ */
+fun assessTranscriptConfidence(confidence: Float?): TranscriptConfidenceAssessment {
+    if (confidence == null || !confidence.isFinite() || confidence !in 0f..1f) {
+        return TranscriptConfidenceAssessment(
+            level = TranscriptConfidenceLevel.UNKNOWN,
+            rawScore = null,
+            message = "Verify the recognized text before using it for language feedback.",
+            shouldWarnLearner = false
+        )
+    }
+    return when {
+        confidence >= 0.80f -> TranscriptConfidenceAssessment(
+            level = TranscriptConfidenceLevel.HIGH,
+            rawScore = confidence,
+            message = "Clear transcript match (${(confidence * 100).toInt()}% recognizer confidence).",
+            shouldWarnLearner = false
+        )
+        confidence >= 0.55f -> TranscriptConfidenceAssessment(
+            level = TranscriptConfidenceLevel.MEDIUM,
+            rawScore = confidence,
+            message = "Moderate transcript confidence (${(confidence * 100).toInt()}%) — double-check the text before practicing.",
+            shouldWarnLearner = true
+        )
+        else -> TranscriptConfidenceAssessment(
+            level = TranscriptConfidenceLevel.LOW,
+            rawScore = confidence,
+            message = "Low transcript confidence (${(confidence * 100).toInt()}%) — verify the text first; this is not a speaking score.",
+            shouldWarnLearner = true
+        )
+    }
+}
+
 data class VoiceDictationController(
     val isListening: Boolean,
     val partialTranscript: String,
@@ -21,7 +71,10 @@ data class VoiceDictationController(
     val isSpeechServiceAvailable: Boolean,
     val startListening: (TargetLanguage) -> Unit,
     val stopListening: () -> Unit,
-    val clearError: () -> Unit
+    val clearError: () -> Unit,
+    val lastTranscriptConfidence: Float? = null,
+    val transcriptAssessment: TranscriptConfidenceAssessment = assessTranscriptConfidence(null),
+    val clearTranscriptWarning: () -> Unit = {}
 )
 
 /**
@@ -36,6 +89,8 @@ fun rememberVoiceDictationController(
     var isListening by remember { mutableStateOf(false) }
     var partialTranscript by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var lastTranscriptConfidence by remember { mutableStateOf<Float?>(null) }
+    var warningDismissed by remember { mutableStateOf(false) }
     var pendingLanguage by remember { mutableStateOf<TargetLanguage?>(null) }
     var lastStartTimestampMs by remember { mutableLongStateOf(0L) }
 
@@ -84,8 +139,14 @@ fun rememberVoiceDictationController(
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                     ?.trim()
+                val rawConfidence = results
+                    ?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+                    ?.firstOrNull()
+                    ?.takeIf { it.isFinite() && it in 0f..1f }
                 if (!spoken.isNullOrBlank()) {
                     partialTranscript = ""
+                    lastTranscriptConfidence = rawConfidence
+                    warningDismissed = false
                     latestOnFinal(spoken)
                 }
             }
@@ -127,6 +188,8 @@ fun rememberVoiceDictationController(
         }
         partialTranscript = ""
         errorMessage = null
+        lastTranscriptConfidence = null
+        warningDismissed = false
         lastStartTimestampMs = System.currentTimeMillis()
         isListening = true
         runCatching {
@@ -148,6 +211,13 @@ fun rememberVoiceDictationController(
             isListening = false
             errorMessage = "Microphone permission denied. Grant audio access to use voice translation."
         }
+    }
+
+    val rawAssessment = remember(lastTranscriptConfidence) {
+        assessTranscriptConfidence(lastTranscriptConfidence)
+    }
+    val effectiveAssessment = remember(rawAssessment, warningDismissed) {
+        if (warningDismissed) rawAssessment.copy(shouldWarnLearner = false) else rawAssessment
     }
 
     return VoiceDictationController(
@@ -176,6 +246,9 @@ fun rememberVoiceDictationController(
             isListening = false
             runCatching { recognizer?.stopListening() }
         },
-        clearError = { errorMessage = null }
+        clearError = { errorMessage = null },
+        lastTranscriptConfidence = lastTranscriptConfidence,
+        transcriptAssessment = effectiveAssessment,
+        clearTranscriptWarning = { warningDismissed = true }
     )
 }

@@ -94,7 +94,8 @@ fun ConversationSimulatorScreen(
     scenario: CommunicationScenario,
     onBack: () -> Unit,
     onPracticeAnother: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    targetPhrase: String? = null
 ) {
     val context = LocalContext.current
     var currentTurnIndex by remember(scenario.id) { mutableIntStateOf(0) }
@@ -198,6 +199,35 @@ fun ConversationSimulatorScreen(
                 .padding(horizontal = BhashaSpacing.lg, vertical = BhashaSpacing.md),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (!targetPhrase.isNullOrBlank() && !isSessionComplete && turn != null) {
+                Surface(
+                    shape = BhashaShapes.medium,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("simulator_target_phrase_banner")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Try using this phrase",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "\"$targetPhrase\"",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
             if (isSessionComplete || turn == null) {
                 // Session Recap Screen
                 val independentCount = completedTurns.count { it.feedback.evidence == LearningEvidence.INDEPENDENT }

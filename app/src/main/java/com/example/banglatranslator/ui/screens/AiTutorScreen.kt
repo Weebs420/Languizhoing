@@ -35,10 +35,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.banglatranslator.data.AiTutorLocalStore
+import com.example.banglatranslator.data.intelligence.TutorPedagogyEngine
+import com.example.banglatranslator.data.intelligence.TutorRecoveryAction
 import com.example.banglatranslator.model.SponsorActionTarget
 import com.example.banglatranslator.model.TutorPersona
 import com.example.banglatranslator.ui.AiTutorViewModel
 import com.example.banglatranslator.ui.TutorPracticePrefill
+import com.example.banglatranslator.ui.components.intelligence.BhashaOfflineFallbackBanner
+import com.example.banglatranslator.ui.components.intelligence.TutorPedagogyControlBar
+import com.example.banglatranslator.ui.components.intelligence.TutorRecoveryStrip
+import com.example.banglatranslator.ui.components.intelligence.TutorSmartWelcomeCard
 import com.example.banglatranslator.ui.components.LearnerProfileSyncPanel
 import com.example.banglatranslator.ui.components.OperatingStateBadgeCard
 import com.example.banglatranslator.ui.components.PersonaEditorSheet
@@ -245,25 +251,54 @@ fun AiTutorScreen(
 
         AnimatedVisibility(visible = uiState.statusNotice != null) {
             uiState.statusNotice?.let { notice ->
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                val isFallbackNotice = remember(notice) {
+                    val lower = notice.lowercase()
+                    lower.contains("offline") || lower.contains("fallback") || lower.contains("local")
+                }
+                if (isFallbackNotice) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            notice,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        BhashaOfflineFallbackBanner(
+                            message = notice,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(onClick = { viewModel.dismissStatusNotice() }) {
-                            Icon(Icons.Default.Close, contentDescription = "Dismiss notice", modifier = Modifier.size(16.dp))
+                        IconButton(
+                            onClick = { viewModel.dismissStatusNotice() },
+                            modifier = Modifier.testTag("ai_tutor_dismiss_fallback_notice_btn")
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Dismiss offline notice",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                notice,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { viewModel.dismissStatusNotice() }) {
+                                Icon(Icons.Default.Close, contentDescription = "Dismiss notice", modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
@@ -333,6 +368,13 @@ fun AiTutorScreen(
                         onSelect = { viewModel.updateMomentState(it) }
                     )
 
+                    TutorPedagogyControlBar(
+                        selectedMode = uiState.teachingMode,
+                        selectedIntensity = uiState.correctionIntensity,
+                        onSelectMode = { viewModel.updateTeachingMode(it) },
+                        onSelectIntensity = { viewModel.updateCorrectionIntensity(it) }
+                    )
+
                     SponsorBannerCard(
                         ad = uiState.currentBannerAd,
                         repliesUntilBreak = uiState.repliesUntilSponsorBreak,
@@ -389,6 +431,10 @@ fun AiTutorScreen(
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        TutorSmartWelcomeCard(
+                            onSelectPrompt = { prompt -> viewModel.sendMessage(prompt) },
+                            onOpenErrors = { selectedSubTab = 2 }
+                        )
                         AiTutorLocalStore.starterPrompts(uiState.language, uiState.skill).forEach { prompt ->
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -422,7 +468,13 @@ fun AiTutorScreen(
                         items(uiState.messages, key = { "${it.timestamp}_${it.role.name}" }) { msg ->
                             val personaLabel = uiState.allPersonas.firstOrNull { it.id == msg.personaId }?.name
                                 ?: uiState.activePersona.name
-                            val corrections = uiState.messageCorrections[msg.timestamp].orEmpty()
+                            val rawCorrections = uiState.messageCorrections[msg.timestamp].orEmpty()
+                            val corrections = remember(rawCorrections, uiState.correctionIntensity) {
+                                TutorPedagogyEngine.filterCorrectionsForIntensity(
+                                    corrections = rawCorrections,
+                                    intensity = uiState.correctionIntensity
+                                )
+                            }
                             val blocks = uiState.messageBlocks[msg.timestamp].orEmpty()
                             TutorMessageBubble(
                                 message = msg,
@@ -455,6 +507,19 @@ fun AiTutorScreen(
                             }
                         }
                     }
+                }
+
+                if (uiState.messages.isNotEmpty() && !uiState.isSending) {
+                    TutorRecoveryStrip(
+                        onAction = { action ->
+                            if (action == TutorRecoveryAction.START_AGAIN) {
+                                viewModel.clearChatHistory()
+                            } else {
+                                viewModel.sendMessage(action.promptTemplate)
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = BhashaSpacing.md, vertical = 2.dp)
+                    )
                 }
 
                 // Composer

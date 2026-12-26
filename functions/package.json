@@ -6,7 +6,7 @@
   },
   "main": "index.js",
   "scripts": {
-    "test": "node --test tutor.test.js translation.test.js eval.test.js"
+    "test": "node --test auth.test.js tutor.test.js translation.test.js eval.test.js promptRegistry.test.js aiQaDataset.test.js"
   },
   "dependencies": {
     "firebase-admin": "^12.7.0",

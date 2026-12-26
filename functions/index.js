@@ -22,8 +22,12 @@ const {
   assembleTranslationPrompt,
   validateAndNormalizeTranslationOutput,
   callGeminiTranslation,
-  verifyTranslationCaller,
 } = require("./translation");
+const {
+  verifyCallerWithAppCheck,
+  requireSignedInOwner,
+  deleteOwnerSubcollections,
+} = require("./auth");
 
 const ELEVENLABS_API_KEY = defineSecret("ELEVENLABS_API_KEY");
 const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
@@ -162,11 +166,12 @@ exports.synthesizeSpeech = onRequest(
       return;
     }
 
-    const callerId = await verifyCaller(req);
-    if (!callerId) {
-      res.status(401).json({ error: "Unauthorized caller." });
+    const verified = await verifyCallerWithAppCheck(req, admin);
+    if (!verified) {
+      res.status(401).json({ error: "Valid Firebase App Check token required." });
       return;
     }
+    const callerId = verified.callerId;
 
     const body = req.body;
     if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -284,12 +289,13 @@ exports.tutorTurns = onRequest(
       return;
     }
 
-    const callerId = await verifyCaller(req);
-    if (!callerId) {
-      const err = apiError(401, "UNAUTHORIZED", "Valid App Check or Firebase Auth token required.");
+    const verified = await verifyCallerWithAppCheck(req, admin);
+    if (!verified) {
+      const err = apiError(401, "UNAUTHORIZED", "Valid Firebase App Check token required.");
       res.status(err.status).json(err.body);
       return;
     }
+    const callerId = verified.callerId;
 
     const validated = validateTutorRequest(req.body);
     if (validated.error) {
@@ -369,12 +375,13 @@ exports.tutorChat = onRequest(
       return;
     }
 
-    const callerId = await verifyCaller(req);
-    if (!callerId) {
-      const err = apiError(401, "UNAUTHORIZED", "Valid App Check or Firebase Auth token required.");
+    const verified = await verifyCallerWithAppCheck(req, admin);
+    if (!verified) {
+      const err = apiError(401, "UNAUTHORIZED", "Valid Firebase App Check token required.");
       res.status(err.status).json(err.body);
       return;
     }
+    const callerId = verified.callerId;
 
     const validated = validateChatRequest(req.body);
     if (validated.error) {
@@ -447,12 +454,13 @@ exports.translateText = onRequest(
       return;
     }
 
-    const callerId = await verifyTranslationCaller(req, admin);
-    if (!callerId) {
+    const verified = await verifyCallerWithAppCheck(req, admin);
+    if (!verified) {
       const err = apiError(401, "UNAUTHORIZED", "Valid Firebase App Check token required.");
       res.status(err.status).json(err.body);
       return;
     }
+    const callerId = verified.callerId;
 
     const validated = validateTranslationRequest(req.body);
     if (validated.error) {
@@ -497,6 +505,48 @@ exports.translateText = onRequest(
       res.status(200).json(normalized.value);
     } catch {
       const err = apiError(502, "UPSTREAM_FAILURE", "Translation request failed.");
+      res.status(err.status).json(err.body);
+    }
+  }
+);
+
+exports.deleteUserCloudData = onRequest(
+  {
+    region: "us-central1",
+    cors: false,
+    maxInstances: 3,
+    timeoutSeconds: 30,
+  },
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+
+    if (req.method !== "POST") {
+      const err = apiError(405, "METHOD_NOT_ALLOWED", "Only POST is supported.");
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    const owner = await requireSignedInOwner(req, admin);
+    if (!owner) {
+      const err = apiError(
+        401,
+        "OWNER_AUTH_REQUIRED",
+        "Valid App Check token and signed-in account token are required."
+      );
+      res.status(err.status).json(err.body);
+      return;
+    }
+
+    try {
+      const db = admin.firestore();
+      const result = await deleteOwnerSubcollections(db, owner.uid);
+      res.status(200).json({
+        deleted: true,
+        deletedCount: result.deletedCount,
+        subcollections: result.subcollections,
+      });
+    } catch {
+      const err = apiError(500, "DELETE_FAILED", "Could not delete cloud learning records right now.");
       res.status(err.status).json(err.body);
     }
   }

@@ -2,6 +2,7 @@ package com.example.banglatranslator.ui.components.intelligence
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -23,6 +25,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -51,6 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.intelligence.ChallengeEvaluation
+import com.example.banglatranslator.data.intelligence.TranslationAudience
+import com.example.banglatranslator.data.intelligence.TranslationFeedbackReason
 import com.example.banglatranslator.data.intelligence.TranslationWorkspaceEnricher
 import com.example.banglatranslator.data.intelligence.TranslationWorkspaceInsight
 import com.example.banglatranslator.model.intelligence.TranslationConfidenceLevel
@@ -87,6 +93,9 @@ fun TranslationWorkspaceCard(
     var challengeDraft by remember(insight.naturalTranslation) { mutableStateOf("") }
     var showHint by remember(insight.naturalTranslation) { mutableStateOf(false) }
     var challengeResult by remember(insight.naturalTranslation) { mutableStateOf<ChallengeEvaluation?>(null) }
+    var selectedAudience by remember(insight.naturalTranslation) { mutableStateOf<TranslationAudience?>(null) }
+    var feedbackHelpful by remember(insight.naturalTranslation) { mutableStateOf<Boolean?>(null) }
+    var selectedFeedbackReason by remember(insight.naturalTranslation) { mutableStateOf<TranslationFeedbackReason?>(null) }
 
     Card(
         shape = BhashaShapes.medium,
@@ -233,6 +242,38 @@ fun TranslationWorkspaceCard(
                                     ) {
                                         Text("Guide", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // Only ask "Who are you speaking to?" when wording genuinely shifts by audience
+                    if (insight.needsAudienceCheck) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.testTag("workspace_audience_check")
+                        ) {
+                            Text(
+                                text = "Who are you speaking to?",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TranslationAudience.entries.forEach { audience ->
+                                    FilterChip(
+                                        selected = selectedAudience == audience,
+                                        onClick = { selectedAudience = audience },
+                                        label = { Text(audience.label, fontSize = 11.sp) },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("workspace_audience_${audience.name.lowercase()}")
+                                    )
                                 }
                             }
                         }
@@ -561,6 +602,74 @@ fun TranslationWorkspaceCard(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                    // Lightweight translation quality feedback (review signal only, never auto-training)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.testTag("workspace_feedback_section")
+                    ) {
+                        Text(
+                            text = "Was this helpful?",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = feedbackHelpful == true,
+                                onClick = {
+                                    feedbackHelpful = true
+                                    selectedFeedbackReason = null
+                                },
+                                leadingIcon = { Icon(Icons.Default.ThumbUp, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                label = { Text("Helpful", fontSize = 11.sp) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("workspace_feedback_helpful_btn")
+                            )
+                            FilterChip(
+                                selected = feedbackHelpful == false,
+                                onClick = { feedbackHelpful = false },
+                                leadingIcon = { Icon(Icons.Default.ThumbDown, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                label = { Text("Needs work", fontSize = 11.sp) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("workspace_feedback_needs_work_btn")
+                            )
+                        }
+                        if (feedbackHelpful == false) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "What could be better? (Saved locally for review)",
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    TranslationFeedbackReason.entries.forEach { reason ->
+                                        FilterChip(
+                                            selected = selectedFeedbackReason == reason,
+                                            onClick = { selectedFeedbackReason = reason },
+                                            label = { Text(reason.label, fontSize = 11.sp) },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("workspace_feedback_reason_${reason.id}")
+                                        )
                                     }
                                 }
                             }

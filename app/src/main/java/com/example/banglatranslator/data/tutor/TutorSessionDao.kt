@@ -131,4 +131,38 @@ interface TutorSessionDao {
         deleteAllSessions()
         deleteAllRecurringErrors()
     }
+
+    // Room v2 durable analytics, preference feedback, daily mission & attempt queries
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPendingEvent(event: PendingLearningEventEntity)
+
+    @Query("SELECT * FROM pending_learning_event WHERE verificationState = 'LOCAL_RECORDED' ORDER BY createdAtEpochMs ASC")
+    suspend fun getLocalPendingEvents(): List<PendingLearningEventEntity>
+
+    @Query("UPDATE pending_learning_event SET verificationState = 'SERVER_VERIFIED' WHERE idempotencyKey IN (:keys)")
+    suspend fun markEventsServerVerified(keys: List<String>)
+
+    @Query("DELETE FROM pending_learning_event WHERE verificationState = 'LOCAL_RECORDED'")
+    suspend fun clearLocalPendingEvents(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecommendationFeedback(record: RecommendationFeedbackEntity): Long
+
+    @Query("SELECT * FROM recommendation_feedback ORDER BY recordedAtEpochMs DESC LIMIT 100")
+    suspend fun getRecentRecommendationFeedback(): List<RecommendationFeedbackEntity>
+
+    @Query("DELETE FROM recommendation_feedback")
+    suspend fun clearRecommendationFeedback(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyMissionState(state: DailyMissionStateEntity)
+
+    @Query("SELECT * FROM daily_mission_state WHERE localDayIndex = :localDayIndex LIMIT 1")
+    suspend fun getDailyMissionState(localDayIndex: Long): DailyMissionStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCommunicationAttempt(attempt: CommunicationAttemptEntity)
+
+    @Query("SELECT * FROM communication_attempt ORDER BY createdAtEpochMs DESC LIMIT 200")
+    suspend fun getRecentCommunicationAttempts(): List<CommunicationAttemptEntity>
 }

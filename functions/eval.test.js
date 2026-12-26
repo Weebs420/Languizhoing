@@ -1,7 +1,13 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const starterCases = require("./eval/starter_cases.json");
-const { CATEGORY_TARGETS, validateEvalCase, summarizeCoverage } = require("./eval/schema");
+const {
+  CATEGORY_TARGETS,
+  EVAL_DIMENSIONS,
+  validateDimensionScores,
+  validateEvalCase,
+  summarizeCoverage,
+} = require("./eval/schema");
 const { validateTranslationRequest, assembleTranslationPrompt } = require("./translation");
 const { validateTutorRequest, assemblePromptLayers } = require("./tutor");
 
@@ -35,4 +41,62 @@ test("starter translation and grammar eval payloads pass server worker validator
       assert.ok(prompt.includes("Evidence mode if assessed: HINTED"));
     }
   }
+});
+
+test("5-dimension evaluation rubric validates complete 1-5 integer scores and computes mean", () => {
+  assert.deepEqual(EVAL_DIMENSIONS, [
+    "meaning_preservation",
+    "naturalness",
+    "grammar",
+    "tone",
+    "learning_usefulness",
+  ]);
+  const validScores = {
+    meaning_preservation: 5,
+    naturalness: 4,
+    grammar: 5,
+    tone: 4,
+    learning_usefulness: 5,
+  };
+  const validResult = validateDimensionScores(validScores);
+  assert.equal(validResult.valid, true);
+  assert.equal(validResult.meanScore, 4.6);
+
+  const missingDim = {
+    meaning_preservation: 5,
+    naturalness: 4,
+    grammar: 5,
+    tone: 4,
+  };
+  const missingResult = validateDimensionScores(missingDim);
+  assert.equal(missingResult.valid, false);
+  assert.match(missingResult.reason, /learning_usefulness/);
+
+  const outOfRange = {
+    meaning_preservation: 6,
+    naturalness: 4,
+    grammar: 5,
+    tone: 4,
+    learning_usefulness: 5,
+  };
+  assert.equal(validateDimensionScores(outOfRange).valid, false);
+
+  const nonInteger = {
+    meaning_preservation: 4.5,
+    naturalness: 4,
+    grammar: 5,
+    tone: 4,
+    learning_usefulness: 5,
+  };
+  assert.equal(validateDimensionScores(nonInteger).valid, false);
+
+  const sampleCase = starterCases[0];
+  assert.equal(
+    validateEvalCase({ ...sampleCase, dimensionScores: validScores }).valid,
+    true
+  );
+  assert.equal(
+    validateEvalCase({ ...sampleCase, dimensionScores: missingDim }).valid,
+    false
+  );
 });

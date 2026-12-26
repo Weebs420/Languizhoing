@@ -106,6 +106,12 @@ object OfflineLearningEventQueue {
         verified
     }
 
+    fun clearPending(): Int = synchronized(lock) {
+        val count = pendingById.size
+        pendingById.clear()
+        count
+    }
+
     internal fun resetForTest() = synchronized(lock) {
         pendingById.clear()
         verifiedKeys.clear()

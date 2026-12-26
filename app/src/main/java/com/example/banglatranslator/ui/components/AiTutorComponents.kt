@@ -47,7 +47,9 @@ import com.example.banglatranslator.model.TutorCorrection
 import com.example.banglatranslator.model.TutorMessage
 import com.example.banglatranslator.model.TutorMessageRole
 import com.example.banglatranslator.model.TutorResponseBlock
+import com.example.banglatranslator.data.intelligence.TutorPedagogyEngine
 import com.example.banglatranslator.model.TutorSponsorAd
+import com.example.banglatranslator.ui.components.intelligence.WhyWrongExpandableSection
 import com.example.banglatranslator.ui.theme.CefrA1
 import com.example.banglatranslator.ui.theme.CefrB1
 import com.example.banglatranslator.ui.theme.CefrB2
@@ -687,7 +689,8 @@ fun TutorMessageBubble(
                     }
                     AnimatedVisibility(visible = expandCorrections) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            corrections.forEach { corr ->
+                            corrections.forEachIndexed { corrIdx, corr ->
+                                val whyBreakdown = remember(corr) { TutorPedagogyEngine.explainWhyWrong(corr) }
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = MaterialTheme.colorScheme.surface
@@ -699,23 +702,27 @@ fun TutorMessageBubble(
                                         verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         Text(
-                                            text = corr.pattern,
+                                            text = "Correction · ${corr.pattern}",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = CefrB1
                                         )
                                         if (corr.learnerExample.isNotBlank()) {
                                             Text(
-                                                text = "\"${corr.learnerExample}\"",
+                                                text = "Your sentence: \"${corr.learnerExample}\"",
                                                 fontSize = 12.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                         Text(
-                                            text = corr.explanation,
+                                            text = "Why? ${corr.explanation}",
                                             fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             lineHeight = 17.sp
+                                        )
+                                        WhyWrongExpandableSection(
+                                            breakdown = whyBreakdown,
+                                            tagSuffix = "${message.timestamp}_$corrIdx"
                                         )
                                         TextButton(
                                             onClick = { onPracticeError(corr) },

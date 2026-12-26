@@ -32,6 +32,33 @@ const VALID_REVIEW_STATUSES = new Set([
   "linguistically_reviewed",
 ]);
 
+const EVAL_DIMENSIONS = [
+  "meaning_preservation",
+  "naturalness",
+  "grammar",
+  "tone",
+  "learning_usefulness",
+];
+
+function validateDimensionScores(scores) {
+  if (!scores || typeof scores !== "object" || Array.isArray(scores)) {
+    return { valid: false, reason: "Dimension scores must be an object." };
+  }
+  let sum = 0;
+  for (const dim of EVAL_DIMENSIONS) {
+    if (!Object.hasOwn(scores, dim)) {
+      return { valid: false, reason: `Missing dimension score '${dim}'.` };
+    }
+    const val = scores[dim];
+    if (typeof val !== "number" || !Number.isInteger(val) || val < 1 || val > 5) {
+      return { valid: false, reason: `Dimension score '${dim}' must be an integer between 1 and 5.` };
+    }
+    sum += val;
+  }
+  const meanScore = Math.round((sum / EVAL_DIMENSIONS.length) * 100) / 100;
+  return { valid: true, meanScore };
+}
+
 function validateEvalCase(entry) {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
     return { valid: false, reason: "Case must be an object." };
@@ -47,6 +74,12 @@ function validateEvalCase(entry) {
   }
   if (!VALID_REVIEW_STATUSES.has(entry.reviewStatus)) {
     return { valid: false, reason: `Invalid reviewStatus '${entry.reviewStatus}'.` };
+  }
+  if (entry.dimensionScores !== undefined) {
+    const scoreCheck = validateDimensionScores(entry.dimensionScores);
+    if (!scoreCheck.valid) {
+      return scoreCheck;
+    }
   }
   return { valid: true };
 }
@@ -74,6 +107,8 @@ function summarizeCoverage(cases) {
 module.exports = {
   CATEGORY_TARGETS,
   REQUIRED_FIELDS,
+  EVAL_DIMENSIONS,
+  validateDimensionScores,
   validateEvalCase,
   summarizeCoverage,
 };

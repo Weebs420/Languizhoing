@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="bhasha_onboarding_prefs.xml" />
+        <exclude domain="sharedpref" path="bhasha_tutor_pedagogy_prefs.xml" />
+        <exclude domain="database" path="bhasha_tutor.db" />
+        <exclude domain="database" path="bhasha_tutor.db-wal" />
+        <exclude domain="database" path="bhasha_tutor.db-shm" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="bhasha_tutor.db-wal" />
+        <exclude domain="database" path="bhasha_tutor.db-shm" />
+    </device-transfer>
+</data-extraction-rules>

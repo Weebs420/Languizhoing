@@ -9,6 +9,8 @@ import com.example.banglatranslator.data.AiTutorLocalStore
 import com.example.banglatranslator.data.FlashcardSrsRepository
 import com.example.banglatranslator.data.ProcessingLevelRepository
 import com.example.banglatranslator.data.ProductLifecycleRepository
+import com.example.banglatranslator.data.intelligence.CorrectionIntensity
+import com.example.banglatranslator.data.intelligence.TutorTeachingMode
 import com.example.banglatranslator.model.AgentTeachingExperience
 import com.example.banglatranslator.model.CoachLanguage
 import com.example.banglatranslator.model.CoachOperatingState
@@ -77,7 +79,9 @@ data class AiTutorUiState(
     val currentUserEmail: String? = null,
     val composerPrefill: String? = null,
     val messageFeedback: Map<Long, ReplyFeedback> = emptyMap(),
-    val teachingExperience: Map<String, AgentTeachingExperience> = emptyMap()
+    val teachingExperience: Map<String, AgentTeachingExperience> = emptyMap(),
+    val teachingMode: TutorTeachingMode = TutorTeachingMode.FRIENDLY_TUTOR,
+    val correctionIntensity: CorrectionIntensity = CorrectionIntensity.BALANCED
 ) {
     val allPersonas: List<TutorPersona> get() = builtInPersonas + customPersonas
     val activePersona: TutorPersona
@@ -154,6 +158,12 @@ class AiTutorViewModel(
         ProcessingLevelRepository.init(appContext)
         auth.addAuthStateListener(authListener)
         loadFromLocal()
+        val pedagogyPrefs = appContext.getSharedPreferences("bhasha_tutor_pedagogy_prefs", Context.MODE_PRIVATE)
+        val savedMode = TutorTeachingMode.entries.firstOrNull { it.id == pedagogyPrefs.getString("mode", null) }
+            ?: TutorTeachingMode.FRIENDLY_TUTOR
+        val savedIntensity = CorrectionIntensity.entries.firstOrNull { it.id == pedagogyPrefs.getString("intensity", null) }
+            ?: CorrectionIntensity.BALANCED
+        _uiState.update { it.copy(teachingMode = savedMode, correctionIntensity = savedIntensity) }
         refreshProgressSnapshot()
     }
 
@@ -281,6 +291,28 @@ class AiTutorViewModel(
         val updatedSituation = _uiState.value.situation.copy(observableAvoidance = observableAvoidance)
         AiTutorLocalStore.saveSituation(updatedSituation)
         _uiState.update { it.copy(situation = updatedSituation) }
+    }
+
+    fun updateTeachingMode(mode: TutorTeachingMode) {
+        appContext.getSharedPreferences("bhasha_tutor_pedagogy_prefs", Context.MODE_PRIVATE)
+            .edit().putString("mode", mode.id).apply()
+        _uiState.update {
+            it.copy(
+                teachingMode = mode,
+                statusNotice = "${mode.label} mode active — ${mode.purpose.lowercase()}."
+            )
+        }
+    }
+
+    fun updateCorrectionIntensity(intensity: CorrectionIntensity) {
+        appContext.getSharedPreferences("bhasha_tutor_pedagogy_prefs", Context.MODE_PRIVATE)
+            .edit().putString("intensity", intensity.id).apply()
+        _uiState.update {
+            it.copy(
+                correctionIntensity = intensity,
+                statusNotice = "Corrections set to ${intensity.label}: ${intensity.summary}"
+            )
+        }
     }
 
     fun saveLearnerProfile(profile: LearnerProfile) {

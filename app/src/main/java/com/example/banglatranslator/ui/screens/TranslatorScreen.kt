@@ -106,7 +106,9 @@ import com.example.banglatranslator.ui.components.rememberTactileFeedbackControl
 import com.example.banglatranslator.ui.components.rememberVoiceDictationController
 import com.example.banglatranslator.data.VocabularyRepository
 import com.example.banglatranslator.data.communication.CommunicationRepository
+import com.example.banglatranslator.data.intelligence.BhashaAnalyticsEvent
 import com.example.banglatranslator.data.intelligence.LearnerIntelligenceEngine
+import com.example.banglatranslator.data.intelligence.OfflineLearningEventQueue
 import com.example.banglatranslator.data.intelligence.TranslationWorkspaceEnricher
 import com.example.banglatranslator.model.intelligence.LearningEvent
 import com.example.banglatranslator.model.intelligence.RecommendedTarget
@@ -116,8 +118,18 @@ import com.example.banglatranslator.ui.TutorPracticePrefill
 import com.example.banglatranslator.ui.components.BhashaVisionArtworkBackdrop
 import com.example.banglatranslator.ui.components.BhashaVisionJourneyStrip
 import com.example.banglatranslator.ui.components.BhashaVisionPillar
+import com.example.banglatranslator.data.ai.AiExecutionMeta
 import com.example.banglatranslator.ui.components.intelligence.TranslationToPracticeCard
 import com.example.banglatranslator.ui.components.intelligence.TranslationWorkspaceCard
+import com.example.banglatranslator.ui.components.translator.LanguagePickerBottomSheet
+import com.example.banglatranslator.ui.components.translator.RecentHistoryCardSection
+import com.example.banglatranslator.ui.components.translator.TranslationAmbiguityCard
+import com.example.banglatranslator.ui.components.translator.TranslationAmbiguityDetector
+import com.example.banglatranslator.ui.components.translator.TranslationContextPreset
+import com.example.banglatranslator.ui.components.translator.TranslationHistoryBottomSheet
+import com.example.banglatranslator.ui.components.translator.TranslatorContextSelectorStrip
+import com.example.banglatranslator.ui.components.translator.TranslatorInputHeader
+import com.example.banglatranslator.ui.components.translator.TranslatorResultFallbackBanner
 import com.example.banglatranslator.ui.theme.BhashaShapes
 import com.example.banglatranslator.ui.theme.BhashaSpacing
 import com.example.banglatranslator.ui.theme.TealAccent
@@ -151,6 +163,8 @@ fun TranslatorScreen(
     var showSamplesDrawer by remember { mutableStateOf(false) }
 
     var result by remember { mutableStateOf<TranslationResult?>(null) }
+    var lastExecutionMeta by remember { mutableStateOf<AiExecutionMeta?>(null) }
+    var selectedContextPreset by remember { mutableStateOf(TranslationContextPreset.AUTO) }
     var isTranslating by remember { mutableStateOf(false) }
     var translationElapsedMs by remember { mutableLongStateOf(0L) }
     var copiedField by remember { mutableStateOf<String?>(null) }
@@ -390,14 +404,16 @@ fun TranslatorScreen(
             isTranslationHelpful = null
             isGoalMatchConfirmed = false
             showFeedbackRecoveryStrip = false
-            val res = AiOrchestrator.translate(
+            val routed = AiOrchestrator.translate(
                 text = currentSourceText,
                 targetLanguage = currentTarget,
                 tone = tone,
                 isBanglaToTarget = currentSource == TargetLanguage.BANGLA,
                 sourceLanguage = currentSource,
                 isClassicBanglaLayout = useClassicBanglaLayout
-            ).value
+            )
+            val res = routed.value
+            lastExecutionMeta = routed.meta
             result = res
             isTranslating = false
             if (res.translation.isNotBlank()) {
@@ -1607,66 +1623,21 @@ fun TranslatorScreen(
                 border = CardDefaults.outlinedCardBorder()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    // Header Bar with Active Source Language, Detected Pill & Actions
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = if (sourceLanguage == TargetLanguage.AUTO_DETECT) {
-                                    "AUTO-DETECT INPUT"
-                                } else {
-                                    "${sourceLanguage.displayName.uppercase()} INPUT"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                letterSpacing = 0.6.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            val detectedLabel = result?.detectedSourceLanguage
-                            if (sourceLanguage == TargetLanguage.AUTO_DETECT && !detectedLabel.isNullOrBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer
-                                ) {
-                                    Text(
-                                        text = detectedLabel,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = themeDark,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        val wordCount = if (text.isBlank()) 0 else text.trim().split(Regex("\\s+")).size
-                        Text(
-                            text = "$wordCount ${if (wordCount == 1) "word" else "words"} · ${text.length}/4000",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    TranslatorInputHeader(
+                        sourceLanguage = sourceLanguage,
+                        detectedLabel = result?.detectedSourceLanguage,
+                        text = text,
+                        themeDark = themeDark
+                    )
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    Text(
-                        text = "2. Enter or paste phrase — idioms, street slang, Banglish & any global language are translated faithfully.",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    TranslatorContextSelectorStrip(
+                        selected = selectedContextPreset,
+                        onSelect = { selectedContextPreset = it }
                     )
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     OutlinedTextField(
                         value = text,
@@ -1976,6 +1947,42 @@ fun TranslatorScreen(
                                             color = MaterialTheme.colorScheme.onErrorContainer
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    if (voiceController.transcriptAssessment.shouldWarnLearner) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                                .testTag("voice_transcript_confidence_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = voiceController.transcriptAssessment.message,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { voiceController.clearTranscriptWarning() },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Dismiss transcript confidence notice",
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
                                 }
                             }
                         }
@@ -2610,6 +2617,41 @@ fun TranslatorScreen(
                             }
                         }
 
+                        // Conditional offline/fallback notice (shown strictly when a live request falls back)
+                        TranslatorResultFallbackBanner(
+                            executionMeta = lastExecutionMeta,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+
+                        // Conditional ambiguity note (e.g., gender-neutral Bangla pronouns or honorific shifts)
+                        val ambiguityNotice = remember(
+                            currentResult.originalBangla,
+                            currentResult.translation,
+                            currentResult.isBanglaToTarget
+                        ) {
+                            TranslationAmbiguityDetector.detect(
+                                sourceText = currentResult.originalBangla,
+                                translatedText = currentResult.translation,
+                                isBanglaToTarget = currentResult.isBanglaToTarget
+                            )
+                        }
+                        ambiguityNotice?.let { notice ->
+                            TranslationAmbiguityCard(
+                                notice = notice,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                        }
+                        if (selectedContextPreset != TranslationContextPreset.AUTO) {
+                            Text(
+                                text = "Context: ${selectedContextPreset.label} — ${selectedContextPreset.guidance}",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                                    .testTag("active_translation_context_label")
+                            )
+                        }
+
                         // 5. PRIMARY TRANSLATION OUTPUT (Directly below Translate button)
                         Card(
                             modifier = Modifier
@@ -3040,23 +3082,54 @@ fun TranslatorScreen(
                                         progressMap = commProgressMap
                                     )
                                 }
+                                val isResultPhraseSaved = savedVocabEntries.any {
+                                    it.word.equals(currentResult.translation.trim(), ignoreCase = true)
+                                }
                                 TranslationToPracticeCard(
                                     suggestion = practiceSuggestion,
+                                    isPhraseSaved = isResultPhraseSaved,
+                                    onSavePhrase = {
+                                        val added = VocabularyRepository.saveWord(
+                                            word = currentResult.translation.trim(),
+                                            meaning = currentResult.originalBangla.trim(),
+                                            example = currentResult.translation.trim(),
+                                            pos = "phrase"
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            if (added) "Expression saved for SM-2 review" else "Already saved in Vocab",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
                                     onOpenSuggested = { suggested ->
+                                        OfflineLearningEventQueue.enqueue(
+                                            event = BhashaAnalyticsEvent.TRANSLATION_PRACTICE_STARTED,
+                                            targetLanguage = currentResult.targetLanguage.code,
+                                            assistanceLevel = "SUGGESTED_${suggested.target.name}"
+                                        )
                                         onOpenPractice(
                                             PracticePrefill(
                                                 target = suggested.target,
                                                 scenarioId = suggested.scenarioId,
-                                                sourceTone = currentResult.tone
+                                                sourceTone = currentResult.tone,
+                                                phraseToPractice = currentResult.translation,
+                                                sourcePhrase = currentResult.originalBangla
                                             )
                                         )
                                     },
                                     onQuickJump = { target ->
+                                        OfflineLearningEventQueue.enqueue(
+                                            event = BhashaAnalyticsEvent.TRANSLATION_PRACTICE_STARTED,
+                                            targetLanguage = currentResult.targetLanguage.code,
+                                            assistanceLevel = "QUICK_${target.name}"
+                                        )
                                         onOpenPractice(
                                             PracticePrefill(
                                                 target = target,
                                                 scenarioId = if (target == practiceSuggestion.target) practiceSuggestion.scenarioId else null,
-                                                sourceTone = currentResult.tone
+                                                sourceTone = currentResult.tone,
+                                                phraseToPractice = currentResult.translation,
+                                                sourcePhrase = currentResult.originalBangla
                                             )
                                         )
                                     }
@@ -4005,92 +4078,15 @@ fun TranslatorScreen(
             // ==========================================
             if (historyList.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))
-
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("recent_history_card"),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    shape = RoundedCornerShape(20.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Section Header
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.History,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = "Recent Translations",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer
-                                ) {
-                                    Text(
-                                        text = "${historyList.size}",
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                            }
-
-                            TextButton(
-                                onClick = { showHistorySheet = true },
-                                modifier = Modifier.testTag("view_all_history_btn")
-                            ) {
-                                Text(
-                                    text = "View All",
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.ChevronRight,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                        // Preview of latest 3 items
-                        val recentItems = historyList.take(3)
-                        recentItems.forEach { item ->
-                            HistoryItemCard(
-                                item = item,
-                                onRestore = { restoreFromHistory(item) },
-                                onToggleFavorite = { TranslationHistoryRepository.toggleFavorite(item.id) },
-                                onDelete = { TranslationHistoryRepository.deleteEntry(item.id) },
-                                onCopy = { copyToClipboard(item.translatedText, "history_${item.id}") },
-                                onSpeak = {
-                                    speakText(item.translatedText, item.targetLanguage)
-                                }
-                            )
-                        }
-                    }
-                }
+                RecentHistoryCardSection(
+                    historyList = historyList,
+                    onViewAll = { showHistorySheet = true },
+                    onRestore = { restoreFromHistory(it) },
+                    onToggleFavorite = { TranslationHistoryRepository.toggleFavorite(it) },
+                    onDelete = { TranslationHistoryRepository.deleteEntry(it) },
+                    onCopy = { value, label -> copyToClipboard(value, label) },
+                    onSpeak = { content, lang -> speakText(content, lang) }
+                )
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -4614,640 +4610,3 @@ fun TranslatorScreen(
         }
     }
 }
-
-/**
- * Searchable ModalBottomSheet for selecting any source or target language
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun LanguagePickerBottomSheet(
-    title: String,
-    languages: List<TargetLanguage>,
-    recentLanguages: List<TargetLanguage>,
-    selectedLanguage: TargetLanguage,
-    onSelect: (TargetLanguage) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var searchQuery by remember { mutableStateOf("") }
-    val filteredLanguages = remember(languages, searchQuery) {
-        if (searchQuery.isBlank()) {
-            languages
-        } else {
-            languages.filter {
-                it.displayName.contains(searchQuery, ignoreCase = true) ||
-                    it.localizedName.contains(searchQuery, ignoreCase = true) ||
-                    it.code.contains(searchQuery, ignoreCase = true)
-            }
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.testTag("language_picker_sheet")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close language picker",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("language_picker_search"),
-                placeholder = { Text("Search language (e.g. Spanish, Bangla, Arabic)…") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Search languages",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Clear language search")
-                        }
-                    }
-                },
-                shape = RoundedCornerShape(14.dp),
-                singleLine = true
-            )
-
-            // Familiar "Recent languages" quick strip at the top when not searching
-            if (searchQuery.isBlank() && recentLanguages.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "RECENT LANGUAGES",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        recentLanguages.forEach { recent ->
-                            val isRecentSelected = recent == selectedLanguage
-                            FilterChip(
-                                selected = isRecentSelected,
-                                onClick = { onSelect(recent) },
-                                label = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(text = recent.flagEmoji, fontSize = 14.sp)
-                                        Text(
-                                            text = recent.displayName.substringBefore(" "),
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isRecentSelected) FontWeight.Bold else FontWeight.Medium
-                                        )
-                                    }
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = TealPrimary,
-                                    selectedLabelColor = Color.White
-                                ),
-                                modifier = Modifier.testTag("recent_lang_${recent.name.lowercase()}")
-                            )
-                        }
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                filteredLanguages.forEach { lang ->
-                    val isSelected = lang == selectedLanguage
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                        border = if (isSelected) BorderStroke(1.5.dp, TealPrimary) else null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelect(lang) }
-                            .testTag("picker_lang_${lang.name.lowercase()}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Text(text = lang.flagEmoji, fontSize = 22.sp)
-                                Column {
-                                    Text(
-                                        text = lang.displayName,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        color = if (isSelected) TealDark else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = lang.localizedName,
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = "Selected",
-                                    tint = TealPrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Compact item card for history entries
- */
-@Composable
-fun HistoryItemCard(
-    item: TranslationHistoryItem,
-    onRestore: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onDelete: () -> Unit,
-    onCopy: () -> Unit,
-    onSpeak: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onRestore)
-            .testTag("history_item_${item.id}"),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            // Header: Badges & Timestamp & Action icons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        val srcLabel = item.resolvedSourceLanguage().displayName.substringBefore(" ")
-                        val tgtLabel = item.targetLanguage.displayName.substringBefore(" ")
-                        val directionLabel = "$srcLabel → $tgtLabel"
-                        Text(
-                            text = directionLabel,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-
-                    if (!item.detectedDialect.isNullOrEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Text(
-                                text = item.detectedDialect,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = formatRelativeTime(item.timestamp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    IconButton(
-                        onClick = onToggleFavorite,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("fav_btn_${item.id}")
-                    ) {
-                        Icon(
-                            imageVector = if (item.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
-                            contentDescription = if (item.isFavorite) "Remove from favorites" else "Add to favorites",
-                            tint = if (item.isFavorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("delete_btn_${item.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = "Delete from history",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-
-            // Source Text (Bangla)
-            Text(
-                text = item.sourceText,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            // Translated Text
-            Text(
-                text = item.translatedText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            // Bottom actions bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Tap to load into editor ↗",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    IconButton(
-                        onClick = onSpeak,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.VolumeUp,
-                            contentDescription = "Pronounce",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onCopy,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy translation",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Full Translation History Bottom Sheet Modal
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TranslationHistoryBottomSheet(
-    historyList: List<TranslationHistoryItem>,
-    onDismiss: () -> Unit,
-    onRestore: (TranslationHistoryItem) -> Unit,
-    onToggleFavorite: (String) -> Unit,
-    onDelete: (String) -> Unit,
-    onClearAll: () -> Unit,
-    onCopy: (String) -> Unit,
-    onSpeak: (String, TargetLanguage) -> Unit
-) {
-    var searchQuery by remember { mutableStateOf("") }
-    var showOnlyFavorites by remember { mutableStateOf(false) }
-    var showClearConfirmDialog by remember { mutableStateOf(false) }
-
-    val filteredList = remember(historyList, searchQuery, showOnlyFavorites) {
-        historyList.filter { item ->
-            val matchesFilter = !showOnlyFavorites || item.isFavorite
-            val matchesSearch = searchQuery.isBlank() ||
-                    item.sourceText.contains(searchQuery, ignoreCase = true) ||
-                    item.translatedText.contains(searchQuery, ignoreCase = true) ||
-                    (item.detectedDialect?.contains(searchQuery, ignoreCase = true) == true)
-            matchesFilter && matchesSearch
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-        containerColor = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.testTag("translation_history_sheet")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Header row: Title + Clear all + Close
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.History,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Text(
-                        text = "Translation History",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (historyList.isNotEmpty()) {
-                        IconButton(
-                            onClick = { showClearConfirmDialog = true },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("clear_all_history_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteSweep,
-                                contentDescription = "Clear all history",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("close_history_sheet_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            // Search Bar
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("history_search_input"),
-                placeholder = { Text("Search translated phrases, slang or dialects...") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Search",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                shape = RoundedCornerShape(14.dp),
-                singleLine = true
-            )
-
-            // Filter Chips
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                FilterChip(
-                    selected = !showOnlyFavorites,
-                    onClick = { showOnlyFavorites = false },
-                    label = { Text("All (${historyList.size})") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.FormatListBulleted,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                )
-
-                FilterChip(
-                    selected = showOnlyFavorites,
-                    onClick = { showOnlyFavorites = true },
-                    label = { Text("★ Starred (${historyList.count { it.isFavorite }})") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (showOnlyFavorites) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                )
-            }
-
-            // Content List or Empty State
-            if (filteredList.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 40.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (showOnlyFavorites) Icons.Default.StarBorder else Icons.Default.HistoryEdu,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Text(
-                            text = if (showOnlyFavorites) "No starred translations yet" else "No matching translations found",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = if (showOnlyFavorites) "Tap the star icon on any entry to bookmark it" else "Translate phrases to build your local translation history",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    filteredList.forEach { item ->
-                        HistoryItemCard(
-                            item = item,
-                            onRestore = { onRestore(item) },
-                            onToggleFavorite = { onToggleFavorite(item.id) },
-                            onDelete = { onDelete(item.id) },
-                            onCopy = { onCopy(item.translatedText) },
-                            onSpeak = { onSpeak(item.translatedText, item.targetLanguage) }
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (showClearConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirmDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-            },
-            title = { Text("Clear All Translation History?") },
-            text = { Text("This will permanently remove all saved translations from this device. Bookmarked items will also be removed.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onClearAll()
-                        showClearConfirmDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("Clear All")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirmDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-}
-
-/**
- * Helper to display relative timestamps (e.g., Just now, 5m ago, 2h ago, Yesterday)
- */
-fun formatRelativeTime(timestamp: Long): String {
-    val now = System.currentTimeMillis()
-    val diff = now - timestamp
-    val seconds = diff / 1000
-    val minutes = seconds / 60
-    val hours = minutes / 60
-    val days = hours / 24
-
-    return when {
-        seconds < 45 -> "Just now"
-        minutes < 60 -> "${minutes}m ago"
-        hours < 24 -> "${hours}h ago"
-        days < 7 -> "${days}d ago"
-        else -> {
-            val sdf = java.text.SimpleDateFormat("MMM dd", java.util.Locale.getDefault())
-            sdf.format(java.util.Date(timestamp))
-        }
-    }
-}
-

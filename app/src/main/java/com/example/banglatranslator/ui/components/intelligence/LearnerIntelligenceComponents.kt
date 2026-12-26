@@ -3,6 +3,7 @@ package com.example.banglatranslator.ui.components.intelligence
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.banglatranslator.analytics.RecommendationFeedbackOption
 import com.example.banglatranslator.model.intelligence.CoachAssistSuggestion
 import com.example.banglatranslator.model.intelligence.DailyMissionSnapshot
 import com.example.banglatranslator.model.intelligence.DailyMissionStep
@@ -265,7 +268,9 @@ fun DailyCommunicationMissionCard(
 fun RecommendedNextCard(
     action: RecommendedAction,
     onLaunch: (RecommendedAction) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedFeedback: RecommendationFeedbackOption? = null,
+    onFeedbackSelected: ((RecommendationFeedbackOption) -> Unit)? = null
 ) {
     Card(
         shape = BhashaShapes.large,
@@ -324,6 +329,46 @@ fun RecommendedNextCard(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)
                 )
+            }
+            if (onFeedbackSelected != null) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("recommended_feedback_section")
+                ) {
+                    Text(
+                        text = "Was this suggestion helpful?",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        RecommendationFeedbackOption.entries.forEach { option ->
+                            FilterChip(
+                                selected = selectedFeedback == option,
+                                onClick = { onFeedbackSelected(option) },
+                                label = { Text(option.label, fontSize = 11.sp) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("recommended_feedback_${option.name.lowercase()}")
+                            )
+                        }
+                    }
+                    if (selectedFeedback != null) {
+                        Text(
+                            text = "Saved as preference only — doesn't change mastery evidence.",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("recommended_feedback_saved_note")
+                        )
+                    }
+                }
             }
         }
     }
@@ -484,7 +529,9 @@ fun TranslationToPracticeCard(
     suggestion: TranslationPracticeSuggestion,
     onOpenSuggested: (TranslationPracticeSuggestion) -> Unit,
     onQuickJump: (RecommendedTarget) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isPhraseSaved: Boolean = false,
+    onSavePhrase: (() -> Unit)? = null
 ) {
     val primaryLabel = when (suggestion.target) {
         RecommendedTarget.ROLEPLAY -> "Open Roleplay"
@@ -545,6 +592,13 @@ fun TranslationToPracticeCard(
             }
 
             Text(
+                text = "Translate → Understand → Save → Practice",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+            )
+
+            Text(
                 text = suggestion.title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -557,21 +611,41 @@ fun TranslationToPracticeCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Button(
-                onClick = { onOpenSuggested(suggestion) },
-                shape = BhashaShapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("translation_practice_primary_btn")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(primaryLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
+                if (onSavePhrase != null) {
+                    OutlinedButton(
+                        onClick = onSavePhrase,
+                        shape = BhashaShapes.medium,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("translation_practice_save_btn")
+                    ) {
+                        Text(
+                            text = if (isPhraseSaved) "Saved" else "Save",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Button(
+                    onClick = { onOpenSuggested(suggestion) },
+                    shape = BhashaShapes.medium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("translation_practice_primary_btn")
+                ) {
+                    Text(primaryLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
 
             Row(
@@ -675,16 +749,18 @@ fun UnifiedIntelligenceSummaryCard(
                 Surface(
                     shape = BhashaShapes.medium,
                     color = EvidenceIndependentBg,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("unified_weekly_independent_tile")
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text(
-                            text = "${maxOf(profile.totalIndependentDemonstrations, weeklyIndependentEvents)}",
+                            text = "$weeklyIndependentEvents",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = EvidenceIndependent
                         )
-                        Text("Independent", fontSize = 10.sp, color = EvidenceIndependent)
+                        Text("Weekly independent", fontSize = 10.sp, color = EvidenceIndependent)
                     }
                 }
                 Surface(
@@ -718,6 +794,12 @@ fun UnifiedIntelligenceSummaryCard(
                     }
                 }
             }
+
+            Text(
+                text = "North Star: Weekly independent communication demonstrations (${profile.totalIndependentDemonstrations} total lifetime; guided turns are counted separately).",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             if (toneCounts.total > 0) {
                 Text(

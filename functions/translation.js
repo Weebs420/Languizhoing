@@ -1,4 +1,5 @@
 const { apiError } = require("./tutor");
+const { getPromptTemplate } = require("./promptRegistry");
 
 const FIXED_TRANSLATION_MODEL = "gemini-2.5-flash";
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -63,7 +64,11 @@ function validateTranslationRequest(body) {
 }
 
 function assembleTranslationPrompt(req) {
+  const tpl = getPromptTemplate("translation");
   return [
+    `PROMPT_VERSION: ${tpl.task}@${tpl.version}`,
+    `ROLE: ${tpl.role}`,
+    `UNCERTAINTY: ${tpl.uncertaintyPolicy}`,
     "You are a controlled language translation worker.",
     "Preserve meaning and apply the requested tone.",
     "Do not claim certification or invent facts.",

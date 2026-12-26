@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.banglatranslator.data.ControlDynamicsRepository
@@ -55,14 +57,23 @@ import com.example.banglatranslator.ui.components.FlashcardSchedulingNoteCard
 import com.example.banglatranslator.ui.components.ReflectiveLearningRecapCard
 import com.example.banglatranslator.ui.components.StudyPacingNudgeCard
 import com.example.banglatranslator.ui.components.rememberTactileFeedbackController
+import com.example.banglatranslator.ui.components.vocab.ContextualBundleCard
+import com.example.banglatranslator.ui.components.vocab.ContextualVocabBundle
 import com.example.banglatranslator.ui.theme.*
+
+private enum class VocabViewMode {
+    LIST,
+    FLASHCARDS,
+    BUNDLES
+}
 
 @Composable
 fun VocabularyScreen(
     modifier: Modifier = Modifier,
     initialFlashcardMode: Boolean = false,
     onFlashcardModeConsumed: () -> Unit = {},
-    onOpenInTranslator: (String) -> Unit = {}
+    onOpenInTranslator: (String) -> Unit = {},
+    onUseInRoleplay: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -72,7 +83,9 @@ fun VocabularyScreen(
     var selectedList by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var copiedId by remember { mutableStateOf<Int?>(null) }
-    var isFlashcardMode by remember { mutableStateOf(initialFlashcardMode) }
+    var viewMode by remember {
+        mutableStateOf(if (initialFlashcardMode) VocabViewMode.FLASHCARDS else VocabViewMode.LIST)
+    }
     var reviewAllOverride by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -84,7 +97,7 @@ fun VocabularyScreen(
 
     LaunchedEffect(initialFlashcardMode) {
         if (initialFlashcardMode) {
-            isFlashcardMode = true
+            viewMode = VocabViewMode.FLASHCARDS
             onFlashcardModeConsumed()
         }
     }
@@ -156,74 +169,116 @@ fun VocabularyScreen(
                     fontSize = 13.sp
                 )
 
-                // Browse vs Flashcard Review Switcher (>=48dp touch targets)
+                // Browse vs Flashcard Review vs Contextual Bundles Switcher (>=48dp touch targets)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val listActive = viewMode == VocabViewMode.LIST
+                    val cardsActive = viewMode == VocabViewMode.FLASHCARDS
+                    val bundlesActive = viewMode == VocabViewMode.BUNDLES
+
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (!isFlashcardMode) Color.White else Color.White.copy(alpha = 0.2f),
+                        color = if (listActive) Color.White else Color.White.copy(alpha = 0.2f),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { isFlashcardMode = false }
+                            .clickable { viewMode = VocabViewMode.LIST }
                             .testTag("vocab_mode_list")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MenuBook,
                                 contentDescription = "Browse word list",
-                                tint = if (!isFlashcardMode) TealDark else Color.White,
-                                modifier = Modifier.size(16.dp)
+                                tint = if (listActive) TealDark else Color.White,
+                                modifier = Modifier.size(15.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Word List",
-                                fontSize = 12.sp,
+                                text = "Words",
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (!isFlashcardMode) TealDark else Color.White
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (listActive) TealDark else Color.White
                             )
                         }
                     }
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isFlashcardMode) Color.White else Color.White.copy(alpha = 0.2f),
+                        color = if (cardsActive) Color.White else Color.White.copy(alpha = 0.2f),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.15f)
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable {
-                                isFlashcardMode = true
+                                viewMode = VocabViewMode.FLASHCARDS
                                 reviewAllOverride = false
                             }
                             .testTag("vocab_mode_flashcards")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Style,
                                 contentDescription = "Spaced-repetition flashcards",
-                                tint = if (isFlashcardMode) TealDark else Color.White,
-                                modifier = Modifier.size(16.dp)
+                                tint = if (cardsActive) TealDark else Color.White,
+                                modifier = Modifier.size(15.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Flashcards (${dueCards.size})",
-                                fontSize = 12.sp,
+                                text = "Cards (${dueCards.size})",
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isFlashcardMode) TealDark else Color.White
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (cardsActive) TealDark else Color.White
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (bundlesActive) Color.White else Color.White.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { viewMode = VocabViewMode.BUNDLES }
+                            .testTag("vocab_mode_bundles")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Forum,
+                                contentDescription = "Contextual phrase bundles",
+                                tint = if (bundlesActive) TealDark else Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Bundles",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (bundlesActive) TealDark else Color.White
                             )
                         }
                     }
@@ -329,7 +384,8 @@ fun VocabularyScreen(
             }
         }
 
-        if (isFlashcardMode) {
+        when (viewMode) {
+            VocabViewMode.FLASHCARDS -> {
             FlashcardReviewContent(
                 filteredList = filteredList,
                 dueCards = dueCards,
@@ -343,12 +399,71 @@ fun VocabularyScreen(
                     reviewAllOverride = false
                 },
                 onOpenInTranslator = onOpenInTranslator,
-                onExitFlashcards = { isFlashcardMode = false },
+                onExitFlashcards = { viewMode = VocabViewMode.LIST },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             )
-        } else {
+            }
+            VocabViewMode.BUNDLES -> {
+                val bundleEntries = remember(filteredList) {
+                    filteredList.take(30).map(::buildContextualBundle)
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 16.dp)
+                        .testTag("vocab_bundles_list"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp)
+                ) {
+                    item(key = "vocab_bundles_intro") {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Contextual phrase bundles help you move words into real conversation. Practicing in Roleplay does not alter your flashcard review schedule.",
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                    if (bundleEntries.isEmpty()) {
+                        item(key = "vocab_bundles_empty") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp)
+                                    .testTag("vocab_bundles_empty_state"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "No matching bundles. Adjust your search or filters.",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    } else {
+                        items(bundleEntries, key = { "${it.expression}_${it.registerLabel}" }) { bundle ->
+                            ContextualBundleCard(
+                                bundle = bundle,
+                                onUseInRoleplay = { selected ->
+                                    tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
+                                    onUseInRoleplay(selected.expression)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            VocabViewMode.LIST -> {
         // Word List
         LazyColumn(
             modifier = Modifier
@@ -437,7 +552,7 @@ fun VocabularyScreen(
                             snapshot = retentionSnapshot,
                             onPrimaryAction = {
                                 tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
-                                isFlashcardMode = true
+                                viewMode = VocabViewMode.FLASHCARDS
                                 reviewAllOverride = false
                             },
                             primaryActionLabel = "Review ${dueCards.size} Due Flashcard(s)"
@@ -448,7 +563,7 @@ fun VocabularyScreen(
                             recap = learningRecap,
                             onActionClick = {
                                 tactile.trigger(TactileCueProfile.EXECUTION_CONFIRM)
-                                isFlashcardMode = true
+                                viewMode = VocabViewMode.FLASHCARDS
                                 reviewAllOverride = dueCards.isEmpty()
                             }
                         )
@@ -710,7 +825,28 @@ fun VocabularyScreen(
             }
         }
         }
+        }
     }
+}
+
+internal fun buildContextualBundle(entry: VocabularyEntry): ContextualVocabBundle {
+    val cleanPos = entry.pos.trim().lowercase()
+    val collocations = when {
+        cleanPos.contains("verb") -> listOf("try to ${entry.word}", "${entry.word} carefully", "decided to ${entry.word}")
+        cleanPos.contains("adj") -> listOf("really ${entry.word}", "a ${entry.word} option", "seems ${entry.word}")
+        cleanPos.contains("noun") -> listOf("a useful ${entry.word}", "about this ${entry.word}", "every ${entry.word}")
+        cleanPos.contains("adv") -> listOf("spoke ${entry.word}", "worked ${entry.word}")
+        else -> listOf("use \"${entry.word}\"", "everyday phrase")
+    }
+    val level = entry.cefr.uppercase().ifBlank { "CORE" }
+    val posLabel = entry.pos.trim().replaceFirstChar { it.uppercase() }.ifBlank { "Word" }
+    return ContextualVocabBundle(
+        expression = entry.word,
+        banglaMeaning = entry.banglaMeaning,
+        registerLabel = "$level · $posLabel",
+        collocations = collocations,
+        exampleSentence = entry.exampleUs.orEmpty()
+    )
 }
 
 @Composable

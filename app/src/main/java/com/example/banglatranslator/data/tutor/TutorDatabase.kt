@@ -14,9 +14,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TutorTurnEntity::class,
         LearningAttemptEntity::class,
         CriterionResultEntity::class,
-        RecurringErrorEntity::class
+        RecurringErrorEntity::class,
+        PendingLearningEventEntity::class,
+        RecommendationFeedbackEntity::class,
+        DailyMissionStateEntity::class,
+        CommunicationAttemptEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class TutorDatabase : RoomDatabase() {
@@ -29,7 +33,7 @@ abstract class TutorDatabase : RoomDatabase() {
          * Explicit migration list. Add every future schema transition here
          * instead of using destructive fallback migration.
          */
-        val ALL_MIGRATIONS: Array<Migration> = emptyArray()
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(TutorMigrations.MIGRATION_1_2)
 
         @Volatile
         private var instance: TutorDatabase? = null

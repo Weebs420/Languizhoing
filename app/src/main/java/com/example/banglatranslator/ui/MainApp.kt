@@ -88,6 +88,8 @@ data class PracticePrefill(
     val target: RecommendedTarget,
     val scenarioId: String? = null,
     val sourceTone: Tone? = null,
+    val phraseToPractice: String? = null,
+    val sourcePhrase: String? = null,
     val id: Long = System.currentTimeMillis()
 )
 
@@ -211,7 +213,9 @@ fun MainApp() {
                 onOpenVocab = {
                     vocabSegmentIndex = 0
                     navigateTo(AppTab.VOCABULARY)
-                }
+                },
+                onOpenTranslate = { navigateTo(AppTab.TRANSLATE) },
+                onOpenTutor = { navigateTo(AppTab.AI_TUTOR) }
             )
             AppTab.VOCABULARY, AppTab.PHRASEBOOK -> Column(modifier = screenModifier) {
                 PrimaryTabRow(
@@ -245,6 +249,13 @@ fun MainApp() {
                                 isBanglaToTarget = false
                             )
                             navigateTo(AppTab.TRANSLATE)
+                        },
+                        onUseInRoleplay = { expression ->
+                            practicePrefill = PracticePrefill(
+                                target = RecommendedTarget.ROLEPLAY,
+                                phraseToPractice = expression
+                            )
+                            navigateTo(AppTab.PRACTICE)
                         }
                     )
                 } else {

@@ -39,8 +39,17 @@ import com.example.banglatranslator.data.intelligence.LearnerIntelligenceEngine
 import com.example.banglatranslator.model.TutorPersona
 import com.example.banglatranslator.ui.AiTutorUiState
 import com.example.banglatranslator.ui.TutorSyncStatus
+import com.example.banglatranslator.analytics.LearnerMetadataExporter
+import com.example.banglatranslator.analytics.LearningOutcomeTracker
+import com.example.banglatranslator.data.intelligence.OfflineLearningEventQueue
+import com.example.banglatranslator.data.privacy.CloudAccountDeletionHelper
+import com.example.banglatranslator.onboarding.LearnerOnboardingStore
 import com.example.banglatranslator.ui.components.intelligence.ErrorDiagnosisCategoryBar
+import com.example.banglatranslator.ui.components.intelligence.MemoryBoundariesCard
 import com.example.banglatranslator.ui.components.intelligence.PersonalLearningPlanCard
+import com.example.banglatranslator.ui.components.intelligence.PrivacyAndTransparencyCard
+import com.example.banglatranslator.ui.components.intelligence.PrivacyCenterSheet
+import com.example.banglatranslator.ui.components.intelligence.SkillEvidenceTimelineCard
 import com.example.banglatranslator.ui.components.intelligence.UnifiedIntelligenceSummaryCard
 import com.example.banglatranslator.ui.theme.CefrA1
 import com.example.banglatranslator.ui.theme.CefrB1
@@ -790,6 +799,47 @@ fun LearnerProfileSyncPanel(
             recurringErrorCount = understanding.observedRecurringErrors.count { it.occurrences >= 2 },
             guidedTurnCount = unifiedProfile.totalGuidedTurns
         )
+
+        MemoryBoundariesCard()
+
+        SkillEvidenceTimelineCard(profile = unifiedProfile)
+
+        var showPrivacyCenter by remember { mutableStateOf(false) }
+        val feedbackRecords by LearningOutcomeTracker.feedbackRecords.collectAsState()
+
+        PrivacyAndTransparencyCard(
+            cloudSyncSignedIn = currentUserEmail != null,
+            onOpenPrivacyCenter = { showPrivacyCenter = true }
+        )
+
+        if (showPrivacyCenter) {
+            PrivacyCenterSheet(
+                cloudSyncSignedIn = currentUserEmail != null,
+                pendingEventCount = OfflineLearningEventQueue.pendingCount(),
+                feedbackRecordCount = feedbackRecords.size,
+                onClearLocalMetadata = {
+                    val pendingCleared = OfflineLearningEventQueue.clearPending()
+                    val feedbackCleared = LearningOutcomeTracker.clearLocalMetadata()
+                    pendingCleared + feedbackCleared
+                },
+                onResetOnboardingPreferences = {
+                    LearnerOnboardingStore.init(context)
+                    LearnerOnboardingStore.clearPreferences()
+                },
+                onDeleteCloudData = { CloudAccountDeletionHelper.deleteSignedInOwnerCloudData() },
+                onExportMetadata = {
+                    LearnerOnboardingStore.init(context)
+                    LearnerMetadataExporter.buildSafeExportJson(
+                        onboardingPrefs = LearnerOnboardingStore.preferences.value,
+                        completedFunnelStages = LearningOutcomeTracker.completedFunnelStages.value,
+                        pendingEvents = OfflineLearningEventQueue.snapshotPending(),
+                        feedbackRecords = LearningOutcomeTracker.feedbackRecords.value,
+                        weeklyIndependentDemonstrations = weeklyIndEvents
+                    )
+                },
+                onDismiss = { showPrivacyCenter = false }
+            )
+        }
 
         // Optional Google Sign-In Cloud Sync card
         Card(

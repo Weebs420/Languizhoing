@@ -43,8 +43,25 @@ data class TranslationWorkspaceInsight(
     val challengeSample: String,
     val acceptedKeywords: List<String>,
     val confidence: TranslationConfidenceAssessment,
-    val guideReference: GuideReferenceLink? = null
+    val guideReference: GuideReferenceLink? = null,
+    val needsAudienceCheck: Boolean = false
 )
+
+enum class TranslationAudience(val label: String) {
+    FRIEND("Friend"),
+    TEACHER("Teacher"),
+    MANAGER("Manager"),
+    CUSTOMER("Customer"),
+    OTHER("Someone else")
+}
+
+enum class TranslationFeedbackReason(val id: String, val label: String) {
+    INCORRECT_MEANING("incorrect_meaning", "Incorrect meaning"),
+    UNNATURAL_EXPRESSION("unnatural", "Unnatural expression"),
+    WRONG_TONE("wrong_tone", "Wrong tone"),
+    MISSING_CULTURAL_CONTEXT("cultural_context", "Missing cultural context"),
+    INCORRECT_REGIONAL("regional", "Incorrect regional expression")
+}
 
 data class ChallengeEvaluation(
     val passed: Boolean,
@@ -252,6 +269,7 @@ object TranslationWorkspaceEnricher {
         }
         val confidence = assessConfidence(sourceText = sourceText, naturalTranslation = naturalTranslation, tone = tone)
         val guideReference = detectGuideReference(sourceText = sourceText, naturalTranslation = naturalTranslation)
+        val needsAudienceCheck = detectNeedsAudienceCheck(sourceText = sourceText, naturalTranslation = naturalTranslation)
         if (matched != null) {
             return TranslationWorkspaceInsight(
                 sourceText = sourceText.trim(),
@@ -265,7 +283,8 @@ object TranslationWorkspaceEnricher {
                 challengeSample = matched.challengeSample,
                 acceptedKeywords = matched.acceptedKeywords,
                 confidence = confidence,
-                guideReference = guideReference
+                guideReference = guideReference,
+                needsAudienceCheck = needsAudienceCheck
             )
         }
 
@@ -308,8 +327,29 @@ object TranslationWorkspaceEnricher {
             challengeSample = "In my next class, I plan to use \"$keyToken\" naturally.",
             acceptedKeywords = listOf(keyToken.lowercase()),
             confidence = confidence,
-            guideReference = guideReference
+            guideReference = guideReference,
+            needsAudienceCheck = needsAudienceCheck
         )
+    }
+
+    /**
+     * Only asks "Who are you speaking to?" when wording genuinely shifts by audience.
+     * Straightforward statements return false so learners aren't interrupted unnecessarily.
+     */
+    fun detectNeedsAudienceCheck(sourceText: String, naturalTranslation: String): Boolean {
+        val lower = "${sourceText.trim().lowercase()} ${naturalTranslation.trim().lowercase()}"
+        val contextSensitive = listOf(
+            "need your help",
+            "সাহায্য দরকার",
+            "help me",
+            "send it",
+            "call me",
+            "come here",
+            "wait a minute",
+            "একটু দাঁড়াও",
+            "i want to talk"
+        )
+        return contextSensitive.any { lower.contains(it) }
     }
 
     /**
